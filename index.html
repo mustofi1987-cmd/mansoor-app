@@ -2086,6 +2086,15 @@
         <div id="tabSyncList" class="bg-white rounded-lg border p-2 mb-3"></div>
         <button id="tabSyncRunBtn" onclick="tabSyncPickFile()" class="ios-btn text-white px-5 py-2.5 text-sm font-bold" style="background:linear-gradient(135deg,#0f766e,#0369a1)"><i class="fas fa-folder-open ml-1"></i> اختر ملف Excel وزامن المحدد</button>
         <div id="tabSyncStatus" class="text-xs text-gray-600 mt-2"></div>
+        <div class="mt-3 pt-2 border-t text-xs">
+            <div class="font-bold mb-1">🔗 ملف إكسل مربوط — 📋 كشف الرصيد بس (تجريبي، ينتظر مراجعة)</div>
+            <button onclick="linkedXlLink()" class="ios-btn bg-gray-200 text-xs px-3 py-1">ربط ملف الإكسل (أول مرة)</button>
+            <button onclick="linkedXlSyncVstock()" class="ios-btn bg-[#0f766e] text-white text-xs px-3 py-1">زامن كشف الرصيد من الملف المربوط</button>
+            <div id="linkedXlStatus" class="text-gray-600 mt-1" dir="auto"></div>
+            <button onclick="panelBridgePair()" class="ios-btn bg-gray-200 text-xs px-3 py-1 mt-2">🔗 ربط لوحة التحكم (مرة وحدة)</button>
+            <span class="text-[11px] text-gray-500">بعدها اللوحة تزامن التبويبات اللي تختارها تلقائياً، والمنصور مفتوح</span>
+            <div id="panelBridgeStatus" class="text-gray-600 mt-1" dir="auto"></div>
+        </div>
     </div>
 </div>
 
@@ -11144,6 +11153,9 @@ function tabSyncOpen(){
     tabSyncCountUpd();
     document.getElementById('tabSyncModal').classList.remove('hidden');
     tabSyncStamps();
+    linkedXlGet('lastResult').then(linkedXlShow, ()=>{});
+    linkedXlGet('panel').then(c=>panelBridgeShow(!c ? '⚪ اللوحة مو مربوطة' : panelBridgeTick.state==='ok' ? '🔗 متصل بلوحة التحكم' :
+        '⚠️ مربوط بس الاتصال: '+(panelBridgeTick.state||'ما صار بعد'), c && panelBridgeTick.state==='ok' ? '#15803d' : '#b45309'), ()=>{});
 }
 async function tabSyncStamps(){
     let all={}; try{ all=await window.__excelStore.getAll(); }catch(_){ return; }
@@ -11192,12 +11204,16 @@ async function tabSyncRun(wb, sel){
 function tabSyncPickFile(){
     const sel=tabSyncSel();
     if(!sel.length){ showToast('⚠️ أشّر تبويب واحد على الأقل'); return; }
+    if(linkedXlSyncVstock.busy){ showToast('⏳ أكو مزامنة شغّالة (اللوحة أو الملف المربوط) — انتظر تخلص'); return; }
     const input=document.createElement('input');
     input.type='file'; input.accept='.xlsx,.xls,.xlsm'; input.style.display='none';
     input.addEventListener('change', async function(){
         const file=input.files && input.files[0];
         input.remove();
         if(!file) return;
+        // قفل مشترك ويه جسر اللوحة/الملف المربوط: ينحجز هنا قبل أي await، وينفك بـfinally
+        if(linkedXlSyncVstock.busy){ showToast('⏳ أكو مزامنة شغّالة (اللوحة أو الملف المربوط) — انتظر تخلص'); return; }
+        linkedXlSyncVstock.busy=true;
         window.__srcFile={name:file.name, mtime:file.lastModified, size:file.size};
         const st=document.getElementById('tabSyncStatus'), btn=document.getElementById('tabSyncRunBtn');
         btn.disabled=true;
@@ -11210,11 +11226,219 @@ function tabSyncPickFile(){
             st.textContent='❌ خطأ: '+e.message;
             showToast('❌ مزامنة حسب التبويب: '+e.message);
             console.error('tab sync failed', e);
-        }finally{ btn.disabled=false; }
+        }finally{ btn.disabled=false; linkedXlSyncVstock.busy=false; }
     });
     document.body.appendChild(input);
     input.click();
 }
+
+// ---- ملف إكسل مربوط → 📋 كشف الرصيد (vstock) بس — 2026-11-23، ينتظر مراجعة Codex ----
+// أول مرة: «ربط» = اختيار الملف + موافقة صريحة → FileSystemFileHandle بـIndexedDB (مو ph_*).
+// «زامن»: إذن قراءة بضغطة، يقرا الملف المحفوظ ويشغّل qsTabs.vstock بس — ولا تبويب ثاني.
+// تلقائي (بعد الموافقة): عند رجوع النافذة، بس إذا الإذن «granted» بلا سؤال والملف تغيّر عن آخر نجاح.
+// كل محاولة تنحفظ نتيجتها الحقيقية: state · msg · fp (حجم-وقت حفظ-sha256) · وقت.
+const LINKED_XL_DB='mansoor_linked_xlsm_db';
+function linkedXlDb(){
+    return new Promise((res,rej)=>{ const r=indexedDB.open(LINKED_XL_DB,1);
+        r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+}
+async function linkedXlGet(k){
+    const db=await linkedXlDb();
+    return new Promise((res,rej)=>{ const q=db.transaction('kv','readonly').objectStore('kv').get(k);
+        q.onsuccess=()=>{ res(q.result); db.close(); }; q.onerror=()=>{ rej(q.error); db.close(); }; });
+}
+async function linkedXlPut(k,v){
+    const db=await linkedXlDb();
+    return new Promise((res,rej)=>{ const tx=db.transaction('kv','readwrite'); tx.objectStore('kv').put(v,k);
+        tx.oncomplete=()=>{ res(); db.close(); }; tx.onerror=()=>{ rej(tx.error); db.close(); }; });
+}
+async function linkedXlFingerprint(file, buf){
+    let h='';
+    try{ if(typeof crypto!=='undefined' && crypto.subtle){ const d=new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+        h=Array.from(d.slice(0,8), b=>b.toString(16).padStart(2,'0')).join(''); } }catch(_){}
+    return file.size+'-'+file.lastModified+(h?'-'+h:'');
+}
+function linkedXlShow(res){
+    const el=document.getElementById('linkedXlStatus'); if(!el) return;
+    if(!res){ el.textContent='ماكو نتيجة سابقة'; return; }
+    const f=res.file ? ' · '+res.file.name+' (حفظ '+fmtDateTime(new Date(res.file.mtime).toISOString())+')' : '';
+    el.textContent=res.msg+f+' · '+fmtDateTime(res.at)+(res.auto?' · تلقائي':'')+(res.fp?' · fp '+res.fp:'');
+    el.style.color=res.ok?'#15803d':(res.state==='needs-permission'||res.state==='unlinked'?'#b45309':'#b91c1c');
+}
+async function linkedXlLink(){
+    if(!window.showOpenFilePicker){ showToast('⚠️ المتصفح ما يدعم ربط الملفات — Chrome/Edge'); return; }
+    try{
+        const [h]=await window.showOpenFilePicker({multiple:false,
+            types:[{description:'Excel', accept:{'application/vnd.ms-excel.sheet.macroEnabled.12':['.xlsm','.xlsx','.xls']}}]});
+        if(!confirm('ربط «'+h.name+'»؟\nبعدها «زامن» يحدّث 📋 كشف الرصيد بس من هذا الملف،\nوتلقائياً عند رجوعك للتطبيق إذا الملف تغيّر والإذن معطى.')) return;
+        await linkedXlPut('handle', h); await linkedXlPut('auto', true);
+        showToast('✅ انربط '+h.name+' — دوس «زامن كشف الرصيد» للمرة الأولى');
+    }catch(e){ if(e.name!=='AbortError') showToast('❌ فشل الربط: '+e.message); }
+}
+// opts.auto = بلا سؤال إذن، ويتخطّى إذا الحجم/وقت الحفظ نفس آخر نجاح أو الملف انحفظ قبل أقل من 5 ثواني
+async function linkedXlSyncVstock(opts){
+    opts=opts||{};
+    if(linkedXlSyncVstock.busy) return {ok:false, state:'busy'};
+    linkedXlSyncVstock.busy=true;
+    const done=async res=>{
+        res=Object.assign({at:new Date().toISOString(), auto:!!opts.auto}, res);
+        try{ await linkedXlPut('lastResult', res); }catch(_){ res.msg+=' (النتيجة ما انحفظت)'; }
+        linkedXlShow(res);
+        if(!opts.auto || res.state==='done' || res.state==='failed') showToast(res.msg);
+        return res;
+    };
+    try{
+        const h=await linkedXlGet('handle');
+        if(!h) return await done({ok:false, state:'unlinked', msg:'⚪ ماكو ملف مربوط — دوس «ربط ملف الإكسل» أول مرة'});
+        let perm=await h.queryPermission({mode:'read'});
+        if(perm!=='granted' && !opts.auto) perm=await h.requestPermission({mode:'read'});
+        if(perm!=='granted') return opts.auto ? {ok:false, state:'needs-permission'} :
+            await done({ok:false, state:'needs-permission', msg:'🔒 ما انعطى إذن قراءة الملف — ما تغيّر شي'});
+        let file;
+        try{ file=await h.getFile(); }catch(e){ return await done({ok:false, state:'failed', msg:'❌ الملف المربوط ما ينقرا (انمسح أو انتقل؟): '+e.name}); }
+        const meta=file.size+'-'+file.lastModified;
+        if(opts.auto){
+            const last=await linkedXlGet('lastResult');
+            if(last && last.ok && last.fp && (last.fp===meta || last.fp.startsWith(meta+'-'))) return {ok:true, state:'unchanged'};
+            if(Date.now()-file.lastModified<5000) return {ok:false, state:'saving'};
+        }
+        const buf=await file.arrayBuffer();
+        const fp=await linkedXlFingerprint(file, buf);
+        const finfo={name:file.name, size:file.size, mtime:file.lastModified};
+        let wb;
+        try{ wb=XLSX.read(buf,{type:'array', cellDates:true, cellNF:false, cellText:false}); }
+        catch(e){ return await done({ok:false, state:'failed', fp, file:finfo, msg:'❌ ما انقرا كإكسل: '+e.message}); }
+        if(!qsTabs.vstock) return await done({ok:false, state:'failed', fp, file:finfo, msg:'❌ كشف الرصيد ما مسجَّل للمزامنة'});
+        window.__srcFile={name:file.name, mtime:file.lastModified, size:file.size};
+        const r=await qsRunOnWb(qsTabs.vstock, wb);
+        if(r.ok){ try{ tabSyncStamps(); }catch(_){} }
+        return await done({ok:r.ok, state:r.ok?'done':'failed', fp, file:finfo, msg:r.msg});
+    }catch(e){
+        return await done({ok:false, state:'failed', msg:'❌ '+(e && e.message || e)});
+    }finally{ linkedXlSyncVstock.busy=false; }
+}
+async function linkedXlAuto(){
+    try{ if(await linkedXlGet('auto')===true) await linkedXlSyncVstock({auto:true}); }catch(_){}
+}
+window.addEventListener('focus', linkedXlAuto);
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') linkedXlAuto(); });
+
+// ---- جسر لوحة التحكم (127.0.0.1:8765) → مزامنة التبويبات اللي طلبتها اللوحة — 2026-11-23، ينتظر مراجعة Codex ----
+// اللوحة تحط طلب {req_id, tabs, fp} بعد ما الماكرو يحفظ الإكسل. المنصور يسأل كل 5 ثواني (والصفحة ظاهرة):
+// يقرا الملف المربوط، يطابق الحجم + SHA-256 كامل ويه الإكسل اللي انحفظ (نفس النسخة، مو نسخة Desktop)،
+// يشغّل tabSyncRun على التبويبات المطلوبة بس، ويرجّع لكل تبويب ok + importedAt قبل/بعد (دليل إن المخزن تحدّث).
+// ما يعيد طلب بدأه: 'panelLast' بـIndexedDB يسجّل req_id قبل البدء — انقطاع بالنص = «مو معروف»، مو إعادة.
+const PANEL_TABS_OK=['offices','audit','allocated','expiry','delivery','movement','netPrice','quota','vstock'];
+const PANEL_CID=(window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random()).slice(0,36);
+function panelBridgeShow(msg, color){
+    const el=document.getElementById('panelBridgeStatus'); if(!el) return;
+    el.textContent=msg+' · '+fmtDateTime(new Date().toISOString()); el.style.color=color||'#374151';
+}
+async function panelBridgePair(){
+    const code=prompt('رمز ربط المنصور من لوحة التحكم (باللوحة: «ربط المنصور»):');
+    if(!code || !code.trim()) return;
+    const m=code.trim().match(/^(\d{2,5})\.([A-Za-z0-9_-]{20,})$/);   // «المنفذ.الرمز» من اللوحة
+    if(!m){ showToast('❌ الرمز مو بالشكل الصحيح — انسخه كامل من اللوحة'); return; }
+    const cfg={url:'http://127.0.0.1:'+m[1], token:m[2]};
+    try{
+        const r=await fetch(cfg.url+'/bridge/next',{headers:{'X-Bridge-Token':cfg.token,'X-Bridge-Client':PANEL_CID},cache:'no-store'});
+        if(r.status===401){ showToast('❌ الرمز غلط'); return; }
+        if(!r.ok) throw new Error('HTTP '+r.status);
+    }catch(e){ showToast('❌ اللوحة ما ترد — شغّلها أول ('+e.message+')'); return; }
+    await linkedXlPut('panel', cfg);
+    showToast('✅ انربط المنصور ويه لوحة التحكم'); panelBridgeShow('🔗 مربوط باللوحة','#15803d');
+}
+async function panelBridgeStamps(){
+    let all={}; try{ all=await window.__excelStore.getAll(); }catch(_){}
+    const o={}; Object.keys(TAB_SYNC_STORE).forEach(k=>{ const r=all[TAB_SYNC_STORE[k]]; o[k]=(r && r.importedAt) || ''; });
+    return o;
+}
+function panelBridgeAsk(){   // إذن القراءة يحتاج ضغطة مستخدم — زر ثابت، ضغطة وحدة
+    if(document.getElementById('panelBridgeAskBtn')) return;
+    const b=document.createElement('button');
+    b.id='panelBridgeAskBtn'; b.className='ios-btn text-white text-sm px-4 py-2 font-bold';
+    b.style.cssText='position:fixed;bottom:16px;left:16px;z-index:9999;background:#b45309';
+    b.textContent='🔒 اسمح بقراءة الإكسل — لوحة التحكم تنتظر المزامنة';
+    b.onclick=async()=>{ try{ const h=await linkedXlGet('handle'); if(h) await h.requestPermission({mode:'read'}); }catch(_){}
+        b.remove(); panelBridgeTick(); };
+    document.body.appendChild(b);
+}
+async function panelBridgeTick(){
+    if(panelBridgeTick.busy) return;   // يشتغل حتى والتبويب بالخلفية (Chrome يبطّئ المؤقت بس) — المزامنة لازم تصير ومصطفى على الموبايل
+    panelBridgeTick.busy=true;
+    try{
+        const cfg=await linkedXlGet('panel');
+        if(!cfg || !cfg.token){ panelBridgeTick.state='unpaired'; return; }
+        let req;
+        try{ const r=await fetch(cfg.url+'/bridge/next',{headers:{'X-Bridge-Token':cfg.token,'X-Bridge-Client':PANEL_CID},cache:'no-store'});
+            if(!r.ok){ panelBridgeTick.state='http '+r.status; panelBridgeShow('⚠️ اللوحة رفضت ('+r.status+(r.status===401?' — الرمز تغيّر، اربط من جديد':'')+')','#b91c1c'); return; }
+            req=await r.json(); }
+        catch(e){ panelBridgeTick.state='down: '+e.message;   // اللوحة مطفية أو Chrome مانع الاتصال المحلي
+            panelBridgeShow('⚠️ ما يوصل للوحة ('+e.message+') — شغّلها، أو اسمح لـChrome بالشبكة المحلية','#b45309'); return; }
+        if(panelBridgeTick.state!=='ok'){ panelBridgeTick.state='ok'; panelBridgeShow('🔗 متصل بلوحة التحكم','#15803d'); }
+        if(!req || !req.req_id) return;
+        await panelBridgeRun(cfg, req);
+    }catch(e){ console.error('panel bridge', e); }
+    finally{ panelBridgeTick.busy=false; }
+}
+async function panelBridgeRun(cfg, req){
+    const last=await linkedXlGet('panelLast');
+    const mine=!!(last && last.req_id===req.req_id);   // هذا الطلب بدأناه قبل (حتى لو الصفحة انفتحت من جديد)
+    if(req.leased && !mine) return;   // نافذة ثانية ماسكة الطلب
+    const cid=(mine && last.cid) || PANEL_CID;
+    const H={'X-Bridge-Token':cfg.token,'X-Bridge-Client':cid,'Content-Type':'application/json'};
+    const post=(p,b)=>fetch(cfg.url+p,{method:'POST',headers:H,body:JSON.stringify(Object.assign({req_id:req.req_id},b))}).then(r=>r.ok,()=>false);
+    const all=(req.tabs||[]).map(String);
+    // started=false: ما بدت أي مزامنة (يجوز يتعاد) · started=true: بدت وما نعرف وين وصلت (المكاتب ما تتعاد)
+    const sendAll=async(msg, started)=>{ const results={}; all.forEach(k=>results[k]={ok:false, msg, started:!!started}); await post('/bridge/result',{results}); };
+    if(mine){   // نعيد إرسال النتيجة المحفوظة (أو «مو معروف») — بلا إعادة مزامنة
+        if(!(await post('/bridge/status',{state:'picked'}))) return;
+        if(last.results) await post('/bridge/result',{results:last.results});
+        else await sendAll('❓ المزامنة انقطعت بالنص (الصفحة انسدت؟) — النتيجة مو معروفة، ما انعادت', true);
+        return;
+    }
+    if(linkedXlSyncVstock.busy) return;   // مزامنة يدوية/مربوطة شغّالة — الطلب يبقى للضربة الجاية
+    linkedXlSyncVstock.busy=true;          // ينحجز قبل أي await
+    let began=false;
+    try{
+        if(!(await post('/bridge/status',{state:'picked'}))) return;   // نافذة ثانية سبقتنا
+        // الملف ينقرا من اللوحة نفسها (الإكسل اللي حفظه هذا التشغيل) — بلا ربط ملف ولا إذن قراءة
+        let buf;
+        try{ const r=await fetch(cfg.url+'/bridge/file?req='+req.req_id,{headers:{'X-Bridge-Token':cfg.token,'X-Bridge-Client':cid},cache:'no-store'});
+            if(!r.ok) return await sendAll('❌ اللوحة ما سلّمت الإكسل ('+r.status+') — يمكن تغيّر بعد الحفظ', false);
+            buf=await r.arrayBuffer(); }
+        catch(e){ return await sendAll('❌ ما انقرا الإكسل من اللوحة: '+e.message, false); }
+        const file={name:'memeq - Copy.xlsm', size:buf.byteLength, lastModified:(req.fp && req.fp.mtime_ms) || Date.now()};
+        let sha=''; try{ sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)), b=>b.toString(16).padStart(2,'0')).join(''); }catch(_){}
+        if(!sha) return await sendAll('❌ ما كدرت أحسب بصمة الملف — ما زامنت', false);
+        if(!req.fp || file.size!==req.fp.size || sha!==req.fp.sha256)
+            return await sendAll('❌ الإكسل الواصل مو نفس اللي انحفظ بهذا التشغيل (البصمة مختلفة) — ما زامنت', false);
+        await linkedXlPut('panelLast', {req_id:req.req_id, cid:PANEL_CID, at:new Date().toISOString()});
+        began=true;
+        panelBridgeShow('⏳ مزامنة من اللوحة: '+all.join('، '));
+        const tabs=all.filter(k=>PANEL_TABS_OK.includes(k));
+        const wb=XLSX.read(buf,{type:'array', cellDates:true, cellNF:false, cellText:false});
+        const before=await panelBridgeStamps();
+        window.__srcFile={name:file.name, mtime:file.lastModified, size:file.size};
+        const prevSel=localStorage.getItem(TAB_SYNC_SEL_KEY);   // tabSyncRun يكتب آخر اختيار — نرجّعه مثل ما كان
+        let out=[];
+        try{ out=await tabSyncRun(wb, tabs); }
+        finally{ try{ if(prevSel===null) localStorage.removeItem(TAB_SYNC_SEL_KEY); else localStorage.setItem(TAB_SYNC_SEL_KEY, prevSel); }catch(_){} }
+        const after=await panelBridgeStamps(), results={};
+        all.forEach(k=>{ results[k]={ok:false, msg:'❌ تبويب مو مسموح من اللوحة', started:false}; });
+        out.forEach(x=>{ results[x.key]={ok:x.ok, msg:x.msg, before:before[x.key]||'', importedAt:after[x.key]||'', started:true}; });
+        await linkedXlPut('panelLast', {req_id:req.req_id, cid:PANEL_CID, results, at:new Date().toISOString()});
+        for(let i=0;i<3 && !(await post('/bridge/result',{results})); i++) await new Promise(r=>setTimeout(r,2000));
+        const okN=out.filter(x=>x.ok).length;
+        panelBridgeShow((okN===all.length?'✅':'⚠️')+' مزامنة اللوحة: '+okN+' من '+all.length, okN===all.length?'#15803d':'#b91c1c');
+    }catch(e){ await sendAll('❌ '+(e && e.message || e), began); }
+    finally{ linkedXlSyncVstock.busy=false; }
+}
+
+window.panelBridgePair=panelBridgePair;
+setInterval(panelBridgeTick, 5000);
+setTimeout(panelBridgeTick, 1500);   // أول ضربة بعد الفتح مباشرة
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') panelBridgeTick(); });
 Object.assign(window, { tabSyncOpen, tabSyncSelectAll, tabSyncCountUpd, tabSyncPickFile, tabSyncRun, qsRunOnWb });
 
 window.onload=async()=>{
@@ -13128,19 +13352,13 @@ window.onload=async()=>{
         });
         let propagatedGroups=0;
         invGroups.forEach(rows=>{
-            let groupVal='', retVal='', monthVal='';
+            let groupVal='', monthVal='';
             rows.forEach(r=>{
                 if(!groupVal && r.group) groupVal=r.group;
-                if(!retVal && r.ret) retVal=r.ret;
                 if(!monthVal && r.month) monthVal=r.month;
             });
             if(groupVal){ rows.forEach(r=>{ if(!r.group) r.group=groupVal; }); propagatedGroups++; }
-            // Return ينتشر فقط لصفوف ليست Dispense (Dispense ما يحتاج Return)
-            if(retVal) rows.forEach(r=>{
-                const d=String(r.dec||'').toLowerCase();
-                const isDispense=d.includes('dispense') && !d.includes("don");
-                if(!r.ret && !isDispense) r.ret=retVal;
-            });
+            // Return Info خاص بكل مادة — ما ينتشر بين سطور الفاتورة (2026-11-19: كان يلصق Keep/Return مادة وحدة على كل مواد Don't بنفس الفاتورة)
             if(monthVal) rows.forEach(r=>{ if(!r.month) r.month=monthVal; });
         });
         auditLog(`✓ تم معالجة ${out.length} صف — Group Status وصل إلى ${propagatedGroups}/${invGroups.size} فاتورة`);
