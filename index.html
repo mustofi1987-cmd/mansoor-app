@@ -5270,7 +5270,7 @@ function generateMessage(){
     const alertNote=`\u200E⚠️ لا تستلم المواد المنتهية قبل ${document.getElementById('expiryAlertInput').value} (حتى لو كانت محمية)`;
     const items=filtered.map((it,i)=>`\u200E${i+1}. ${it.itemName} : [${it.requiredQty}]`).join('\n');
     let footer=`\u200E✅ يرجى تجهيز الطلبية بالسرعة الممكنة`;
-    if(filtered.some(i=>i.isCheck)) footer+='\n\u200Eملاحظة: مواد (Check) مقطوعة أكثر من ثلاثة أشهر — إذا موجودة يرجى الاتصال.';
+    if(filtered.some(i=>i.isCheck)) footer+='\n\u200Fملاحظة: مواد (Check) مقطوعة أكثر من ثلاثة أشهر — إذا موجودة يرجى الاتصال.';
     return `${header}\n${vendorLine}\n${date}\n${alertNote}\n\n${items}\n\n${footer}`;
 }
 
@@ -5503,7 +5503,7 @@ function generateMessageFor(vendorName){
     const alertNote=expiry?`\u200E⚠️ لا تستلم المواد المنتهية قبل ${expiry} (حتى لو كانت محمية)`:'';
     const itemsText=items.map((it,i)=>`\u200E${i+1}. ${it.itemName} : [${it.requiredQty}]`).join('\n');
     let footer=`\u200E✅ يرجى تجهيز الطلبية بالسرعة الممكنة`;
-    if(items.some(i=>i.isCheck)) footer+='\n\u200Eملاحظة: مواد (Check) مقطوعة أكثر من ثلاثة أشهر — إذا موجودة يرجى الاتصال.';
+    if(items.some(i=>i.isCheck)) footer+='\n\u200Fملاحظة: مواد (Check) مقطوعة أكثر من ثلاثة أشهر — إذا موجودة يرجى الاتصال.';
     return [header,vendorLine,dateLine,alertNote,'',itemsText,'',footer].filter(Boolean).join('\n');
 }
 
@@ -5643,15 +5643,13 @@ function qAfterSet(text){ const tx=document.getElementById('stAfterText'); if(tx
 window.qAfterSet=qAfterSet; window.qAfterForQueue=qAfterForQueue;
 
 // ---- فتح المودال وعرض تقرير المكاتب المحددة ----
-function openQueueReport(){
-    if(!appState.queuedVendors.size){ showToast('⚠️ لم تحدد أي مكتب'); return; }
-    // تصنيف المحدد: جاهز (عنده رقم) / بدون رقم
+// تصنيف المكاتب المحددة: جاهز (عنده رقم) / بدون رقم / موقوف بوضع الإرسال — مشترك بين نافذة الطابور ولوحة التحكم
+function qClassify(names){
     const ready=[]; const noPhone=[];
     // وضع الإرسال: مكتب محدَّد وكل مواده موقوفة يطلع من الجاهزين هنا (بدل ما يفشل بـ«لا توجد مواد» وقت البناء) — يبقى محدَّد
     const sendKept=sendModeOn() ? sendRows(appState.orders) : null, sendLive=sendKept && new Set(sendKept.map(o=>o.vendor));
     let sendSkipped=0;
-    const modeEl=document.getElementById('qSendModeNote');
-    appState.queuedVendors.forEach(name=>{
+    names.forEach(name=>{
         if(sendLive && !sendLive.has(name)){ sendSkipped++; return; }
         // ⚠️ المكتب المتعارض (مندوبان بأرقام مختلفة) يدخل الطابور برقم مُرجَّح — لازم يُعلَّم بصراحة،
         // لأنه قبل الإصلاح كان يطلع "بدون رقم" ويُتخطّى، فالآن ينتقل من "متخطّى" إلى "مُرسَل لرقم قد يكون غلط".
@@ -5660,6 +5658,12 @@ function openQueueReport(){
         if(rep&&rep.phone) ready.push({name, rep, conflict:(_m.stage.indexOf('/conflict')>=0)?_m.candidates.length:0});
         else noPhone.push(name);
     });
+    return {ready, noPhone, sendSkipped, sendKept};
+}
+function openQueueReport(){
+    if(!appState.queuedVendors.size){ showToast('⚠️ لم تحدد أي مكتب'); return; }
+    const {ready, noPhone, sendSkipped, sendKept}=qClassify(appState.queuedVendors);
+    const modeEl=document.getElementById('qSendModeNote');
     if(modeEl){
         modeEl.classList.toggle('hidden', !sendKept);
         if(sendKept) modeEl.textContent=`⚠️ وضع الإرسال: ${sendModeLabel()} — ⏸ ${appState.orders.length-sendKept.length} مادة ما تنرسل`+(sendSkipped ? ` · ${sendSkipped} مكتب محدَّد ما بيه مادة تنرسل (انشال من القائمة)` : '');
@@ -5776,6 +5780,77 @@ async function qSrcCheck(){
 }
 window.qSrcCheck=qSrcCheck;
 
+// بناء عناصر الطابور (صور + نص) لكل مكتب جاهز — مشترك بين «إرسال الكل المحدد» ولوحة التحكم.
+// putImage(name, blob) يحفظ الصورة (مجلد الإرسال، أو رفع للوحة) · onStep(i, n, name) للتقدّم. يرجّع {queueData, failed}
+async function qBuildItems(ready, putImage, onStep){
+    const queueData=[];
+    const failed=[];
+    const date=document.getElementById('orderDateInput').value||new Date().toISOString().slice(0,10);
+    const expiry=document.getElementById('expiryAlertInput').value||'';
+    const afterText=qAfterForQueue();
+    qLog(afterText ? `✉️ رسالة بعد الصور: مفعّلة (${afterText.length} حرف)` : '✉️ رسالة بعد الصور: مطفية');
+    for(let i=0;i<ready.length;i++){
+        const {name,rep}=ready[i];
+        if(onStep) await onStep(i,ready.length,name);
+        qLog(`→ بناء: ${name}`);
+        try{
+            const blobs=await buildImagesForVendor(name);
+            if(!blobs.length){ qLog(`  ⚠️ تم التخطي: لا توجد مواد`); failed.push({vendor:name,reason:'no items'}); continue; }
+
+            // حفظ كل الصور
+            const imageNames=[];
+            for(const b of blobs){
+                await putImage(b.name,b.blob);
+                imageNames.push(`images/${b.name}`);
+            }
+            qLog(`  ✓ ${blobs.length} صورة محفوظة`);
+
+            const msg=generateMessageFor(name);
+            let after='';
+            if(afterText){
+                const arch=findLatestArchiveEntryFor(_smNorm(resolveOffice(name)));
+                const lastDate=(arch&&arch.snap&&(arch.snap.orderDate||arch.snap.date))||date;
+                after=qAfterFill(afterText, {office:name, count:sendRows(appState.orders.filter(o=>o.vendor===name)).length, date:lastDate});
+            }
+            queueData.push({
+                office: name,
+                phone: rep.phone.replace(/\+/g,''), // بدون + للـ wa.me
+                phoneFull: rep.phone,               // بالـ + للعرض
+                repName: rep.name,
+                images: imageNames,
+                text: msg,
+                ...(after ? {afterText:after} : {}), // ينرسل من main.py بعد الصور — متغيراته معبّاة لهذا المكتب
+                status: 'pending',
+                orderDate: date,
+                expiryNote: expiry
+            });
+        }catch(err){
+            qLog(`  ❌ فشل: ${err.message}`);
+            failed.push({vendor:name,reason:String(err.message||err)});
+        }
+    }
+    return {queueData, failed};
+}
+// ===== Auto-mark as sent: المكاتب اللي تم بناؤها تتحول لـ مرسل — بعد ما queue.json انكتب فعلاً =====
+// الصور انبنت تواً من appState.orders — هذي اللحظة هي «شنو انرسل» (حتى لمكتب مرسل سابقاً وانعاد بناؤه)
+function qAfterBuilt(queueData){
+    sentLedgerRecord(queueData.map(q=>q.office));
+    let markedCount=0;
+    queueData.forEach(q=>{
+        if(q.office && !appState.sentVendors.has(q.office)){
+            appState.sentVendors.add(q.office);
+            markedCount++;
+        }
+    });
+    if(markedCount){
+        qLog(`✓ تم تحديد ${markedCount} مكتب كمرسل تلقائياً`);
+        appState.queuedVendors.clear(); // لتنظيف الـ checkboxes
+        autoSave();
+        renderVendorsList();
+        updateQueueCounter();
+    }
+    return markedCount;
+}
 async function processAutoSendQueue(){
     if(appState.isBuildingQueue){ showToast('⚠️ البناء قيد التشغيل'); return; }
     const ready=appState._readyQueue||[];
@@ -5802,53 +5877,9 @@ async function processAutoSendQueue(){
         qLog('✓ مجلد images جاهز (تم تفريغ الصور القديمة)');
 
         // بناء كل مكتب
-        const queueData=[];
-        const failed=[];
         const date=document.getElementById('orderDateInput').value||new Date().toISOString().slice(0,10);
-        const expiry=document.getElementById('expiryAlertInput').value||'';
-        const afterText=qAfterForQueue();
-        qLog(afterText ? `✉️ رسالة بعد الصور: مفعّلة (${afterText.length} حرف)` : '✉️ رسالة بعد الصور: مطفية');
-
-        for(let i=0;i<ready.length;i++){
-            const {name,rep}=ready[i];
-            qProgress(i,ready.length,`مكتب ${i+1}/${ready.length}: ${name}`);
-            qLog(`→ بناء: ${name} (${rep.phone})`);
-            try{
-                const blobs=await buildImagesForVendor(name);
-                if(!blobs.length){ qLog(`  ⚠️ تم التخطي: لا توجد مواد`); failed.push({vendor:name,reason:'no items'}); continue; }
-
-                // حفظ كل الصور
-                const imageNames=[];
-                for(const b of blobs){
-                    await writeFileInFolder(imagesFolder,b.name,b.blob);
-                    imageNames.push(`images/${b.name}`);
-                }
-                qLog(`  ✓ ${blobs.length} صورة محفوظة`);
-
-                const msg=generateMessageFor(name);
-                let after='';
-                if(afterText){
-                    const arch=findLatestArchiveEntryFor(_smNorm(resolveOffice(name)));
-                    const lastDate=(arch&&arch.snap&&(arch.snap.orderDate||arch.snap.date))||date;
-                    after=qAfterFill(afterText, {office:name, count:sendRows(appState.orders.filter(o=>o.vendor===name)).length, date:lastDate});
-                }
-                queueData.push({
-                    office: name,
-                    phone: rep.phone.replace(/\+/g,''), // بدون + للـ wa.me
-                    phoneFull: rep.phone,               // بالـ + للعرض
-                    repName: rep.name,
-                    images: imageNames,
-                    text: msg,
-                    ...(after ? {afterText:after} : {}), // ينرسل من main.py بعد الصور — متغيراته معبّاة لهذا المكتب
-                    status: 'pending',
-                    orderDate: date,
-                    expiryNote: expiry
-                });
-            }catch(err){
-                qLog(`  ❌ فشل: ${err.message}`);
-                failed.push({vendor:name,reason:String(err.message||err)});
-            }
-        }
+        const {queueData, failed}=await qBuildItems(ready, (name,blob)=>writeFileInFolder(imagesFolder,name,blob),
+            (i,n,name)=>qProgress(i,n,`مكتب ${i+1}/${n}: ${name}`));
 
         qProgress(ready.length,ready.length,'كتابة queue.json...');
         // طابور تعزيز قديم راح ينكتب فوقه — ثبّت المرسل منه وشيل الباقي (نفس dtQueueConflictOk)
@@ -5882,23 +5913,7 @@ async function processAutoSendQueue(){
         qLog('━━━━━━━━━━━━━━━━━━━━━━━');
         qLog(`✅ انتهى البناء: ${queueData.length} مكتب جاهز للإرسال`);
 
-        // ===== Auto-mark as sent: المكاتب اللي تم بناؤها تتحول لـ مرسل =====
-        // الصور انبنت تواً من appState.orders — هذي اللحظة هي «شنو انرسل» (حتى لمكتب مرسل سابقاً وانعاد بناؤه)
-        sentLedgerRecord(queueData.map(q=>q.office));
-        let markedCount=0;
-        queueData.forEach(q=>{
-            if(q.office && !appState.sentVendors.has(q.office)){
-                appState.sentVendors.add(q.office);
-                markedCount++;
-            }
-        });
-        if(markedCount){
-            qLog(`✓ تم تحديد ${markedCount} مكتب كمرسل تلقائياً`);
-            appState.queuedVendors.clear(); // لتنظيف الـ checkboxes
-            autoSave();
-            renderVendorsList();
-            updateQueueCounter();
-        }
+        const markedCount=qAfterBuilt(queueData);
 
         // مرحلة الانتهاء
         document.getElementById('queueStageProgress').classList.add('hidden');
@@ -11376,8 +11391,8 @@ async function panelBridgeTick(){
         catch(e){ panelBridgeTick.state='down: '+e.message;   // اللوحة مطفية أو Chrome مانع الاتصال المحلي
             panelBridgeShow('⚠️ ما يوصل للوحة ('+e.message+') — شغّلها، أو اسمح لـChrome بالشبكة المحلية','#b45309'); return; }
         if(panelBridgeTick.state!=='ok'){ panelBridgeTick.state='ok'; panelBridgeShow('🔗 متصل بلوحة التحكم','#15803d'); }
-        if(!req || !req.req_id) return;
-        await panelBridgeRun(cfg, req);
+        if(req && req.req_id) await panelBridgeRun(cfg, req);
+        if(req && req.send) await panelSendRun(cfg, req.send);   // 📤 فلاتر/بناء طابور من اللوحة — بعد المزامنة
     }catch(e){ console.error('panel bridge', e); }
     finally{ panelBridgeTick.busy=false; }
 }
@@ -11436,6 +11451,199 @@ async function panelBridgeRun(cfg, req){
 }
 
 window.panelBridgePair=panelBridgePair;
+// ======== 📤 إرسال المكاتب من لوحة التحكم (مصطفى 2026-11-23) ========
+// اللوحة (الموبايل) تشوف وتغيّر نفس فلاتر تبويب المكاتب الثلاث (القائمة · وضع الإرسال · التغطية والهدف) —
+// التغيير ينطبّق هنا بالمنصور نفسه مثل الضغط باليد ويبقى. البناء = نفس qClassify + qBuildItems، بس الصور
+// والطابور ينرفعن للوحة وهي تكتبهن بمجلد المرسل (بلا إذن مجلد بـChrome). المكاتب تتعلّم «مرسل» بس بعد ما
+// اللوحة تأكد إن queue.json انكتب (committed).
+const PS_ONE={phone:['#phoneFilterChips [data-pf]','pf','phoneFilter'], share:['#shareFilterChips [data-sf]','sf','shareFilter'],
+    dup:['#dupFilterChips [data-df]','df','dupFilter'], stat:['#statCards .stat-card[data-filter]','filter','statFilter']};
+const PS_COV_BOOL=['covOn','tgtOn','tgtFake','keepShare'], PS_COV_NUM=['covMaxAt','covMaxNo','tgtAt','tgtNo'];
+function psTxt(el){ return el ? String(el.textContent||'').replace(/\s+/g,' ').trim() : ''; }
+function psOpts(sel, attr){ return [...document.querySelectorAll(sel)].map(b=>({v:String(b.dataset[attr]), l:psTxt(b)})); }
+function psStatuses(){ return [...new Set(appState.orders.map(o=>officeArrivalStatus(o.vendor)).filter(Boolean).map(String))].sort(); }
+function psOvdTags(){ return [...document.querySelectorAll('#ovdTagBar button[onclick]')].map(b=>{
+    const m=/ovdTag\('([^']+)'\)/.exec(b.getAttribute('onclick')||''); return m && {v:m[1], l:psTxt(b), on:b.classList.contains('bg-gray-800')}; }).filter(Boolean); }
+async function psState(){
+    renderVendorsList();
+    const G=[], one=(key,l)=>{ const [sel,attr,prop]=PS_ONE[key]; G.push({key, l, t:'one', opts:psOpts(sel,attr), v:String(appState[prop]||'all')}); };
+    const smBox=g=>[...document.querySelectorAll(`#sendModeBar input[data-sm^="${g}:"]`)].map(cb=>({v:cb.dataset.sm.split(':')[1], l:psTxt(cb.closest('label'))}));
+    const ovdSel=document.getElementById('ovdFilterSel'), olo=document.getElementById('oloMinDays'), oloU=document.getElementById('oloUnlinked');
+    const vs=document.getElementById('vendorSearch');
+    G.push({key:'search', l:'🔍 بحث مكتب', t:'text', v:vs ? vs.value : ''});
+    one('stat','📊 المرسل/المتبقي');
+    one('phone','📞 رقم المندوب');
+    G.push({key:'olo', l:'📦 آخر وصول (ما دز من أكثر من N يوم)', t:'olo', quick:[30,60,90,120], v:{minDays:olo&&olo.value!=='' ? Number(olo.value) : null, unlinked:!!(oloU&&oloU.checked)}});
+    if(ovdSel) G.push({key:'ovd', l:'⚖️ الحكم على المكتب', t:'one', opts:[...ovdSel.options].map(o=>({v:o.value, l:psTxt(o)})), v:ovdSel.value});
+    const tags=psOvdTags(); if(tags.length) G.push({key:'ovdTags', l:'⚖️ إشارات', t:'many', opts:tags.map(({v,l})=>({v,l})), v:tags.filter(x=>x.on).map(x=>x.v)});
+    one('share','🔗 مشاركة المواد');
+    G.push({key:'at', l:'@ الفحص (مفحوصة بغداد)', t:'many', opts:psOpts('#atFilterChips [data-af]','af').filter(o=>o.v!=='all'), v:[...appState.atFilter]});
+    one('dup','🔁 تكرار الطلبية');
+    G.push({key:'stance', l:'📌 موقف المندوب', t:'one', opts:psOpts('#stanceFilterChips [data-stf]','stf'), v:appState.stanceFilter.size ? [...appState.stanceFilter][0] : 'all'});
+    G.push({key:'ostatus', l:'🚚 حالة المكتب', t:'many', opts:psStatuses().map(s=>({v:s, l:s})), v:[...appState.filters.officeStatus].map(String)});
+    G.push({key:'sm_at', l:'📋 وضع الإرسال — الفحص', t:'many', min:1, opts:smBox('at'), v:Object.keys(sendMode().at).filter(k=>sendMode().at[k])});
+    G.push({key:'sm_ov', l:'🏢 وضع الإرسال — مكاتب أخرى', t:'many', min:1, opts:smBox('ov'), v:Object.keys(sendMode().ov).filter(k=>sendMode().ov[k])});
+    G.push({key:'sm_mon', l:'📈 شرط الصرف الشهري (المادة اللي تطابق ما تنرسل)', t:'mon', ops:SEND_MON_OPS, v:{at:Object.assign({},sendMon('at')), noat:Object.assign({},sendMon('noat'))}});
+    G.push({key:'cov', l:'📐 التغطية والهدف (تغيّر الطلبية نفسها)', t:'cov', v:Object.assign({},covPolicy()), status:psTxt(document.querySelector('.cov-policy-bar .cov-status'))});
+    const offices=(appState._visibleVendorNames||[]).map(name=>{
+        const rows=appState.orders.filter(o=>o.vendor===name), m=matchRepForOffice(name);
+        return {name, items:(sendModeOn() ? sendRows(rows) : rows).length, phone:!!(m.rep && m.rep.phone), sent:appState.sentVendors.has(name)};
+    });
+    const src=await qSrcCheck();
+    return {filters:G, offices, total:new Set(appState.orders.map(o=>o.vendor)).size, sendMode:sendModeOn() ? sendModeLabel() : '',
+        src:{stale:!!src.stale, msg:src.msg}, orderDate:(document.getElementById('orderDateInput')||{}).value||'', msgs:psMsgs()};
+}
+// «رسائل المتابعة» للوحة (مصطفى 2026-11-24): نفس شاشة stanceMsgModal — رسالة بعد الصور + نص/تفعيل لكل موقف
+function psMsgs(){
+    ensureStanceMsgDefaults();
+    const a=qAfterLoad();
+    return {after:{on:!!a.on, text:a.text}, stances:OFFICE_STANCE_EDITABLE_VALUES.map(v=>{ const c=appState.stanceMsgConfig[v]||{};
+        return {v, l:OFFICE_STANCE_LABEL[v]||v, on:c.enabled!==false, text:String(c.text||'')}; })};
+}
+// نفس saveStanceMsgsFromModal: نص فاضي للموقف = النص الافتراضي؛ موقف مو معروف ينهمل
+function psMsgsApply(m){
+    if(m.after && typeof m.after==='object'){
+        const a=qAfterLoad();
+        qAfterStore({on:typeof m.after.on==='boolean' ? m.after.on : a.on, text:typeof m.after.text==='string' ? m.after.text.slice(0,2000) : a.text});
+        qAfterSync();
+    }
+    if(Array.isArray(m.stances)){
+        ensureStanceMsgDefaults(); let changed=false;
+        m.stances.forEach(x=>{
+            if(!x || !OFFICE_STANCE_EDITABLE_VALUES.includes(x.v)) return;
+            const c=appState.stanceMsgConfig[x.v]||{};
+            const text=typeof x.text==='string' ? (x.text.slice(0,2000) || OFFICE_STANCE_DEFAULT_MSG[x.v] || 'بخصوص طلبية {date}، يرجى تحديث الموقف.') : c.text;
+            appState.stanceMsgConfig[x.v]={...c, text, enabled:typeof x.on==='boolean' ? x.on : c.enabled!==false};
+            changed=true;
+        });
+        if(changed) saveToStorage();
+    }
+}
+// ch = {key: value} من اللوحة — كل قيمة تتفحص مقابل الخيارات الموجودة؛ الغلط ينهمل. يرجّع تحذيرات (نص)
+async function psApply(ch){
+    const warn=[], has=k=>Object.prototype.hasOwnProperty.call(ch,k);
+    if(has('search')){ const s=document.getElementById('vendorSearch'); if(s) s.value=String(ch.search||'').slice(0,80); }
+    Object.keys(PS_ONE).forEach(key=>{
+        if(!has(key)) return; const [sel,attr,prop]=PS_ONE[key], v=String(ch[key]);
+        if(!psOpts(sel,attr).some(o=>o.v===v)) return;
+        appState[prop]=v;
+        if(key==='stat') document.querySelectorAll('#statCards .stat-card').forEach(c=>c.classList.toggle('active', c.dataset.filter===v));
+    });
+    const many=(key,opts)=>Array.isArray(ch[key]) ? ch[key].map(String).filter(v=>opts.some(o=>o.v===v)) : null;
+    const at=has('at') && many('at', psOpts('#atFilterChips [data-af]','af').filter(o=>o.v!=='all')); if(at) appState.atFilter=new Set(at);
+    if(has('stance')){ const v=String(ch.stance); if(psOpts('#stanceFilterChips [data-stf]','stf').some(o=>o.v===v)){ appState.stanceFilter.clear(); if(v!=='all') appState.stanceFilter.add(v); if(typeof dtRenderAll==='function') dtRenderAll(); } }
+    const os=has('ostatus') && many('ostatus', psStatuses().map(v=>({v}))); if(os){ appState.filters.officeStatus.clear(); os.forEach(v=>appState.filters.officeStatus.add(v)); }
+    if(has('olo') && ch.olo && window.oloSet){
+        const n=parseInt(ch.olo.minDays,10), v=(ch.olo.minDays===null || ch.olo.minDays==='' || isNaN(n)) ? '' : String(Math.max(0,n));
+        const a=document.getElementById('oloMinDays'); if(a) a.value=v; window.oloSet('minDays', v);
+        const u=document.getElementById('oloUnlinked'); if(u) u.checked=!!ch.olo.unlinked; window.oloSet('unlinked', !!ch.olo.unlinked);
+    }
+    if(has('ovd') && window.ovdSet){ const sel=document.getElementById('ovdFilterSel'), v=String(ch.ovd);
+        if(sel && [...sel.options].some(o=>o.value===v)){ sel.value=v; window.ovdSet(v); } }
+    if(has('ovdTags') && window.ovdTag){ const cur=psOvdTags(), want=many('ovdTags', cur)||[];
+        cur.forEach(t=>{ if(t.on!==want.includes(t.v)) window.ovdTag(t.v); }); }
+    let smChanged=false;
+    ['at','ov'].forEach(g=>{
+        const key='sm_'+g, grp=sendMode()[g], v=has(key) && many(key, Object.keys(grp).map(k=>({v:k})));
+        if(!v || !v.length) return;   // كل مجموعة لازم بيها علامة وحدة على الأقل (نفس sendModeToggle)
+        Object.keys(grp).forEach(k=>{ if(grp[k]!==v.includes(k)) smChanged=true; grp[k]=v.includes(k); });
+        document.querySelectorAll(`#sendModeBar input[data-sm^="${g}:"]`).forEach(cb=>{ cb.checked=!!grp[cb.dataset.sm.split(':')[1]]; });
+    });
+    if(has('sm_mon') && ch.sm_mon) ['at','noat'].forEach(g=>{
+        const x=ch.sm_mon[g]; if(!x) return; const m=sendMon(g);
+        m.op=SEND_MON_OPS[x.op] ? x.op : ''; m.val=(x.val===''||x.val==null||!isFinite(Number(x.val))) ? null : Number(x.val); smChanged=true;
+        const o=document.getElementById('sendMonOp_'+g), n=document.getElementById('sendMonVal_'+g);
+        if(o) o.value=m.op; if(n) n.value=m.val==null ? '' : String(m.val);
+    });
+    if(smChanged){
+        const ov=sendMode().ov;
+        if(ov.cheap!==ov.dear && !gvNetRows()){
+            try{ if(window.npBonusReady) await window.npBonusReady(); }catch(e){ console.warn('send mode net load failed', e); }
+            if(!gvNetRows()){   // نفس sendModeToggle: بلا أسعار النت يرجع الاثنين (مو اختيار منفرد يحجب مواد)
+                ov.cheap=ov.dear=true;
+                document.querySelectorAll('#sendModeBar input[data-sm^="ov:"]').forEach(cb=>{ cb.checked=!!ov[cb.dataset.sm.split(':')[1]]; });
+                warn.push('💲 أسعار النت ما مزامَنة — «الأرخص» أو «المؤجّلة» لحالها تحتاجها حتى يعرف المكتب الأرخص، فرجعت الاثنين مأشّرات. زامن «أسعار نت مع بونص» أول.');
+            }
+        }
+        if(appState.selectedVendor) renderItemsTable(appState.orders.filter(o=>o.vendor===appState.selectedVendor));
+        if(typeof renderGlobalView==='function') renderGlobalView();
+    }
+    if(has('cov') && ch.cov && typeof ch.cov==='object'){
+        const p=covPolicy(); let changed=false;
+        PS_COV_BOOL.forEach(k=>{ if(typeof ch.cov[k]==='boolean' && p[k]!==ch.cov[k]){ p[k]=ch.cov[k]; changed=true; } });
+        PS_COV_NUM.forEach(k=>{ const n=Number(ch.cov[k]); if(Number.isInteger(n) && n>=0 && n<=400 && p[k]!==n){ p[k]=n; changed=true; } });
+        if(changed) covRefresh();   // نفس زر «✓ طبّق»: يحفظ ph_covPolicy ويعيد حساب الطلبية
+    }
+    if(has('msgs') && ch.msgs && typeof ch.msgs==='object') psMsgsApply(ch.msgs);
+    renderVendorsList();
+    updateQueueCounter();
+    return warn;
+}
+// args = {offices:[أسماء], mode:'replace'|'append', old:{generatedAt, items:[{office,status}]}} — اللوحة تكتب، هنا نبني بس
+async function psBuild(cfg, s, post, prog){
+    const fail=msg=>post('/bridge/send/result',{ok:false, data:{error:msg}});
+    if(appState.isBuildingQueue) return fail('بناء طابور شغّال بالمنصور هسه');
+    const a=s.args||{}, names=Array.isArray(a.offices) ? [...new Set(a.offices.map(String))] : [];
+    const known=new Set(appState.orders.map(o=>o.vendor)), bad=names.filter(n=>!known.has(n));
+    if(!names.length) return fail('ما محدد أي مكتب');
+    if(bad.length) return fail('مكاتب مو موجودة بالطلبية الحالية (تغيّرت؟): '+bad.slice(0,3).join('، '));
+    const {ready, noPhone, sendSkipped}=qClassify(names);
+    if(!ready.length) return fail('ماكو مكتب جاهز — كلهم بلا رقم أو بلا مادة تنرسل بوضع الإرسال');
+    appState.isBuildingQueue=true;
+    try{
+        const up=async(name, blob)=>{
+            for(let i=0;i<3;i++){
+                const r=await fetch(cfg.url+'/bridge/send/image?req='+s.req_id+'&name='+encodeURIComponent(name),{method:'POST',
+                    headers:{'X-Bridge-Token':cfg.token,'X-Bridge-Client':PANEL_CID,'Content-Type':'application/octet-stream'}, body:blob}).catch(()=>null);
+                if(r && r.ok) return;
+                if(r && r.status!==500) throw new Error('اللوحة رفضت الصورة '+name+' ('+r.status+')');
+            }
+            throw new Error('ما انرفعت الصورة '+name);
+        };
+        const {queueData, failed}=await qBuildItems(ready, up, (i,n,name)=>prog(`🖼️ ${i+1}/${n}: ${name}`));
+        if(!queueData.length) return fail('ما انبنى ولا مكتب'+(failed.length ? ' — '+failed[0].vendor+': '+failed[0].reason : ''));
+        const date=document.getElementById('orderDateInput').value||new Date().toISOString().slice(0,10);
+        await prog('📝 اللوحة تكتب queue.json…');
+        // الرد ممكن يضيع بعد ما اللوحة كتبت — نعيد نفس النتيجة (اللوحة ترجّع نفس الجواب بلا كتابة ثانية)
+        let r=null;
+        for(let i=0;i<4 && !r;i++){ if(i) await new Promise(z=>setTimeout(z,2000)); r=await post('/bridge/send/result',{ok:true, data:{items:queueData, noPhone, failed, sendSkipped, orderDate:date}}); }
+        if(!(r && r.committed)){ panelBridgeShow('⚠️ اللوحة ما كتبت الطابور'+(r && r.msg ? ': '+r.msg : '')+' — ما تعلّم شي مرسل','#b91c1c'); return; }
+        // التعزيز المعلّق: نفس dtBoostBeforeQueueOverwrite — بالاستبدال الباقي ينشال، بالإضافة يبقى (الطابور نفسه يكمل)
+        try{ if(a.old && window.dtBoostResolvePending) window.dtBoostResolvePending(a.old, a.mode==='replace'); }catch(e){ console.warn('boost pending resolve', e); }
+        const marked=qAfterBuilt(queueData);
+        await post('/bridge/send/ack',{marked});   // اللوحة تحذّر إذا هذا ما وصل (التعليم «مرسل» ما صار)
+        panelBridgeShow(`📤 اللوحة كتبت الطابور: ${queueData.length} مكتب`+(marked ? ` · ${marked} تعلّم مرسل` : ''), '#15803d');
+    }finally{ appState.isBuildingQueue=false; }
+}
+async function panelSendRun(cfg, s){
+    if(!s || !s.req_id || s.leased) return;   // نافذة ثانية ماسكة الطلب
+    if((s.kind==='build' || s.kind==='ghpush') && linkedXlSyncVstock.busy) return;   // مزامنة شغّالة — البناء/الرفع ينتظر الضربة الجاية
+    const H={'X-Bridge-Token':cfg.token,'X-Bridge-Client':PANEL_CID,'Content-Type':'application/json'};
+    const post=(p,b)=>fetch(cfg.url+p,{method:'POST',headers:H,body:JSON.stringify(Object.assign({req_id:s.req_id},b))})
+        .then(r=>r.ok ? r.json().catch(()=>({})) : null, ()=>null);
+    // الرفع يحجز المزامنة قبل أول await (مثل panelBridgeRun) — مزامنة تبدي بنص انتظار picked ترفع خليط (Codex RES-…-panel-ghpush #1)
+    const holdBusy=s.kind==='ghpush';
+    if(holdBusy) linkedXlSyncVstock.busy=true;
+    try{
+    if(!(await post('/bridge/send/status',{state:'picked'}))) return;
+    const prog=msg=>post('/bridge/send/status',{state:'progress', msg});
+    try{
+        if(s.kind==='build') return await psBuild(cfg, s, post, prog);
+        if(s.kind==='ghpush'){   // ⬆️ رفع البيانات لـGitHub من اللوحة (2026-11-24) — مزامنة اللوحة تنتظره يخلص
+            if(!window.ghPushFromPanel) return await post('/bridge/send/result',{ok:false, data:{error:'رفع GitHub مو متاح بهذي الصفحة'}});
+            const r=await window.ghPushFromPanel(prog);
+            panelBridgeShow(r.msg, r.ok?'#15803d':'#b91c1c');
+            const {ok, msg, orders, sheets, gzMB}=r;
+            return await post('/bridge/send/result',{ok:!!ok, data:ok?{msg, orders, sheets, gzMB}:{error:msg}});
+        }
+        let data;
+        if(s.kind==='state') data=await psState();
+        else if(s.kind==='apply'){ const warn=await psApply((s.args && s.args.changes) || {}); data=await psState(); data.warn=warn; }
+        else return await post('/bridge/send/result',{ok:false, data:{error:'طلب مو معروف'}});
+        await post('/bridge/send/result',{ok:true, data});
+    }catch(e){ console.error('panel send', e); await post('/bridge/send/result',{ok:false, data:{error:String(e && e.message || e)}}); }
+    }finally{ if(holdBusy) linkedXlSyncVstock.busy=false; }   // الحجز مالنا بس (انأخذ وهو false)
+}
 setInterval(panelBridgeTick, 5000);
 setTimeout(panelBridgeTick, 1500);   // أول ضربة بعد الفتح مباشرة
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') panelBridgeTick(); });
@@ -12300,22 +12508,25 @@ window.onload=async()=>{
             return (await ghApi(c,'/git/ref/'+LOCK_REF)).object.sha; // جهاز ثاني أنشأه بنفس اللحظة
         }
         // يرجّع {sha,tree} قفلنا، أو null = ما أخذنا القفل (المستخدم تبلّغ). أي خطأ ثاني يرمي.
-        async function ghLockAcquire(c){
+        // ui.say/ui.ask: الزر = alert/prompt · اللوحة = تسجّل السبب وتوقف (ماكو أحد يضغط OK — 2026-11-24)
+        async function ghLockAcquire(c, ui){
             const tip=await ghLockTip(c);
             const cm=await ghApi(c,'/git/commits/'+tip);
             if(String(cm.message||'').startsWith('upload-lock held')){
                 const age=Date.now()-new Date(cm.committer&&cm.committer.date).getTime();
                 if(!(age>=LOCK_STALE_MS)){
-                    alert('⏳ جهاز ثاني يرفع لـGitHub هسه (بدأ قبل '+Math.max(0,Math.round(age/60000))+' دقيقة). انتظر يخلص ثم ⬇️ نزّل أول.');
+                    ui.say('⏳ جهاز ثاني يرفع لـGitHub هسه (بدأ قبل '+Math.max(0,Math.round(age/60000))+' دقيقة). انتظر يخلص ثم ⬇️ نزّل أول.');
                     return null;
                 }
-                const ans=prompt('🔒 أكو قفل رفع قديم ('+Math.round(age/60000)+' دقيقة) — غالباً رفع انقطع.\nإذا متأكد ماكو جهاز يرفع هسه اكتب: اكسر القفل','');
-                if(String(ans==null?'':ans).trim()!=='اكسر القفل') return null;
+                if(!ui.ask('🔒 أكو قفل رفع قديم ('+Math.round(age/60000)+' دقيقة) — غالباً رفع انقطع.\nإذا متأكد ماكو جهاز يرفع هسه اكتب: اكسر القفل','اكسر القفل')){
+                    ui.say('🔒 أكو قفل رفع قديم ('+Math.round(age/60000)+' دقيقة) — ينكسر بس من زر ⬆️ بالمنصور');
+                    return null;
+                }
             }
             const treeSha=cm.tree&&cm.tree.sha;
             try{ return {sha:await ghLockStep(c,tip,treeSha,'held'), tree:treeSha}; }
             catch(e){ if(!e||e.status!==422) throw e; }
-            alert('⏳ جهاز ثاني أخذ قفل الرفع بنفس اللحظة. انتظر يخلص ثم ⬇️ نزّل أول.');
+            ui.say('⏳ جهاز ثاني أخذ قفل الرفع بنفس اللحظة. انتظر يخلص ثم ⬇️ نزّل أول.');
             return null;
         }
         // تجديد قبل PATCH main: ينجح بس إذا القفل بعده مالنا (ما انكسر) ← 15 دقيقة جديدة.
@@ -12340,28 +12551,26 @@ window.onload=async()=>{
             });
         }
 
-        const pushBtn=document.getElementById('githubPushBtn');
-        if(pushBtn) pushBtn.onclick=async function(){
-            const c=getCfg();
-            if(!c||!c.owner||!c.repo||!c.token){ alert('⚙️ سوِّ الإعداد أولاً — اضغط زر الترس'); openSettings(); return; }
-            if(typeof CompressionStream==='undefined'){ alert('❌ متصفحك ما يدعم الضغط (يحتاج متصفح أحدث)'); return; }
-            if(!confirm('⚠️ سيتم استبدال النسخة الموجودة على GitHub بالبيانات الحالية — متأكد؟')) return;
-
-            const orig=pushBtn.innerHTML;
+        // ⬆️ الرفع نفسه — زر ⬆️ ولوحة التحكم (عبر الجسر، 2026-11-24) ينادون نفس الدالة ونفس الحمايات.
+        // ui = {step(نص التقدّم), say(تبليغ), ask(سؤال, الكلمة)→bool}. اللوحة: say يسجّل و ask=false دائماً —
+        // «ارفع فوقه» و«اكسر القفل» ما ينعبرون من اللوحة، القرار لمصطفى من الزر.
+        // يرجّع {ok:true, orders, auditRows, sheets, rawMB, gzMB} · {ok:false, why?, loud?} = توقّف بلا رفع. يرمي عند الفشل.
+        async function ghPushRun(c, ui){
+            if(ghPushRun.busy) return {ok:false, loud:true, why:'⏳ رفع ثاني شغّال هسه بهذي الصفحة — انتظره يخلص'};
+            ghPushRun.busy=true;
             let upLock=null;
             const unlock=async()=>{ if(upLock){ const s=upLock; upLock=null; await ghLockRelease(c,s); } };
             try{
-                pushBtn.disabled=true;
-                pushBtn.textContent='⏳ قفل الرفع...';
-                upLock=await ghLockAcquire(c);
-                if(!upLock){ pushBtn.innerHTML=orig; pushBtn.disabled=false; return; }
-                pushBtn.textContent='⏳ جاري تجهيز البيانات...';
+                ui.step('⏳ قفل الرفع...');
+                upLock=await ghLockAcquire(c, ui);
+                if(!upLock) return {ok:false};
+                ui.step('⏳ جاري تجهيز البيانات...');
                 // حاجز «الجهاز الثاني رفع بعدك» (2026-11-14): الرفع force يمسح نسخة GitHub، فلازم تكون نفس
                 // النسخة اللي هذا الجهاز آخر مرة زامنها. غيرها ← وقف، والقرار لمصطفى (ماكو دمج).
                 const baseSha=await ghRemoteSha(c);
                 if(baseSha && baseSha!==localStorage.getItem(GH_DATA_SHA_KEY)){
-                    const ans=prompt('⛔ نسخة GitHub تغيّرت من آخر مزامنة لهذا الجهاز (غالباً الجهاز الثاني رفع).\nالرفع هسه يمسح شغله.\n\nالأسلم: إلغاء ثم ⬇️ نزّل أول.\nللرفع فوقها على كل حال اكتب: ارفع فوقه','');
-                    if(String(ans==null?'':ans).trim()!=='ارفع فوقه'){ pushBtn.innerHTML=orig; pushBtn.disabled=false; return; }
+                    if(!ui.ask('⛔ نسخة GitHub تغيّرت من آخر مزامنة لهذا الجهاز (غالباً الجهاز الثاني رفع).\nالرفع هسه يمسح شغله.\n\nالأسلم: إلغاء ثم ⬇️ نزّل أول.\nللرفع فوقها على كل حال اكتب: ارفع فوقه','ارفع فوقه'))
+                        return {ok:false, why:'⛔ نسخة GitHub تغيّرت من آخر مزامنة لهذا الجهاز (غالباً الجهاز الثاني رفع) — ما رفعت فوقها. ⬇️ نزّل أول.'};
                 }
                 const payload=await buildBackupPayload();
                 payload.base_sha=baseSha;
@@ -12369,9 +12578,7 @@ window.onload=async()=>{
                 // حاجز أمان: لو الجهاز فاضي (متصفح جديد، iOS home-screen ما زامن بعد)
                 // ورفعنا فوق نسخة GitHub الممتلئة، نضيع كل البيانات. نمنع هذا صراحة.
                 if((payload.orders||0)<10 && (payload.excelSheetCount||0)===0){
-                    alert('❌ تم إيقاف الرفع — بيانات هذا الجهاز شبه فارغة (طلبيات: '+(payload.orders||0)+'، شيتات: 0).\n\nهذا الجهاز غالباً لسه ما سحب بيانات من GitHub (نسخة جديدة/فارغة). لو رفعت الحين، تمسح كل البيانات الحقيقية الموجودة!\n\nاضغط "⬇️ تحديث من GitHub" أولاً، مو "⬆️ رفع".');
-                    pushBtn.disabled=false;
-                    return;
+                    return {ok:false, loud:true, why:'❌ تم إيقاف الرفع — بيانات هذا الجهاز شبه فارغة (طلبيات: '+(payload.orders||0)+'، شيتات: 0).\n\nهذا الجهاز غالباً لسه ما سحب بيانات من GitHub (نسخة جديدة/فارغة). لو رفعت الحين، تمسح كل البيانات الحقيقية الموجودة!\n\nاضغط "⬇️ تحديث من GitHub" أولاً، مو "⬆️ رفع".'};
                 }
 
                 // تقسيم (2026-10-02): كل شيت خام بملف لحاله بنفس الكوميت. الآيفون كان ينهار وهو يفك
@@ -12390,7 +12597,7 @@ window.onload=async()=>{
                 const sheetNames=Object.keys(sheets);
                 for(let i=0;i<sheetNames.length;i++){
                     const nm=sheetNames[i];
-                    pushBtn.textContent=`⏳ شيت ${i+1}/${sheetNames.length}: ${nm}...`;
+                    ui.step(`⏳ شيت ${i+1}/${sheetNames.length}: ${nm}...`);
                     const s=JSON.stringify(sheets[nm]); rawBytes+=s.length;
                     const g=await gzOf(s); gzBytes+=g.size;
                     const path=`${dir}sheets/${i}.json.gz`;
@@ -12398,7 +12605,7 @@ window.onload=async()=>{
                     payload.sheetFiles.push({name:nm, path, bytes:g.size});
                     sheets[nm]=null; // نحرّر الذاكرة أول بأول
                 }
-                pushBtn.textContent='⏳ جاري رفع الطلبيات...';
+                ui.step('⏳ جاري رفع الطلبيات...');
                 const coreStr=JSON.stringify(payload); rawBytes+=coreStr.length;
                 const coreGz=await gzOf(coreStr); gzBytes+=coreGz.size;
                 const coreSha=await putBlob(coreGz);
@@ -12418,16 +12625,43 @@ window.onload=async()=>{
                 await ghApi(c,'/git/refs/heads/main',{method:'PATCH',body:JSON.stringify({sha:commitRes.sha, force:true})});
                 markDataSha(coreSha); // هذا الجهاز هو اللي رفع — ما ينبّه نفسه
                 await unlock();
+                return {ok:true, orders:payload.orders, auditRows:payload.auditRows, sheets:payload.excelSheetCount, rawMB, gzMB};
+            }finally{
+                await unlock(); // نهاية مبكرة أو خطأ — القفل ما يبقى معلّق
+                ghPushRun.busy=false;
+            }
+        }
 
-                pushBtn.innerHTML=orig; pushBtn.disabled=false;
-                alert(`✅ تم الرفع لـGitHub\n• ${payload.orders} طلبية\n• ${payload.auditRows} صف تدقيق\n• ${payload.excelSheetCount} sheet\n• الحجم: ${rawMB}MB → ${gzMB}MB\n\nتقدر تطفي اللابتوب — الموبايل يسحبها أي وقت.`);
+        const pushBtn=document.getElementById('githubPushBtn');
+        if(pushBtn) pushBtn.onclick=async function(){
+            const c=getCfg();
+            if(!c||!c.owner||!c.repo||!c.token){ alert('⚙️ سوِّ الإعداد أولاً — اضغط زر الترس'); openSettings(); return; }
+            if(typeof CompressionStream==='undefined'){ alert('❌ متصفحك ما يدعم الضغط (يحتاج متصفح أحدث)'); return; }
+            if(!confirm('⚠️ سيتم استبدال النسخة الموجودة على GitHub بالبيانات الحالية — متأكد؟')) return;
+            const orig=pushBtn.innerHTML;
+            pushBtn.disabled=true;
+            try{
+                const r=await ghPushRun(c,{step:t=>{ pushBtn.textContent=t; }, say:m=>alert(m),
+                    ask:(q,w)=>{ const ans=prompt(q,''); return String(ans==null?'':ans).trim()===w; }});
+                if(r.ok) alert(`✅ تم الرفع لـGitHub\n• ${r.orders} طلبية\n• ${r.auditRows} صف تدقيق\n• ${r.sheets} sheet\n• الحجم: ${r.rawMB}MB → ${r.gzMB}MB\n\nتقدر تطفي اللابتوب — الموبايل يسحبها أي وقت.`);
+                else if(r.loud && r.why) alert(r.why);
             }catch(err){
-                await unlock();
-                pushBtn.innerHTML=orig; pushBtn.disabled=false;
                 alert('❌ فشل الرفع لـGitHub:\n'+err.message);
             }finally{
-                await unlock(); // نهاية مبكرة (إلغاء prompt الحاجز) — القفل ما يبقى معلّق
+                pushBtn.innerHTML=orig; pushBtn.disabled=false;
             }
+        };
+        // لوحة التحكم (الجسر، panelSendRun kind=ghpush): نفس الرفع بلا confirm/alert/prompt. يرجّع {ok, msg, ...}
+        window.ghPushFromPanel=async function(prog){
+            const c=getCfg();
+            if(!c||!c.owner||!c.repo||!c.token) return {ok:false, msg:'⚙️ إعداد GitHub ناقص بالمنصور على هذا الجهاز (زر الترس)'};
+            if(typeof CompressionStream==='undefined') return {ok:false, msg:'❌ المتصفح ما يدعم الضغط'};
+            let said='';
+            try{
+                const r=await ghPushRun(c,{step:t=>{ try{ if(prog) prog(t); }catch(_){} }, say:m=>{ said=m; }, ask:()=>false});
+                if(r.ok) return Object.assign({msg:`✅ انرفع لـGitHub: ${r.orders} طلبية · ${r.sheets} شيت · ${r.gzMB}MB — الموبايل يگدر ينزّل`}, r);
+                return {ok:false, msg:r.why||said||'ما انرفع'};
+            }catch(e){ return {ok:false, msg:'❌ فشل الرفع لـGitHub: '+(e && e.message || e)}; }
         };
 
         btn.onclick=async function(){
