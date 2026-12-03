@@ -3223,24 +3223,41 @@ function _repIndex(){
         (r.vendorNames||[]).forEach(v=>{
             if(!v) return;
             push(lit, v, r);
-            push(nrm, _smNorm(resolveOffice(v)), r);
+            // بلا resolveOffice: ربط المكاتب للوصول بس — كل مكتب ومندوبه (مصطفى 2026-12-03)
+            // والمفتاح الاسم الكامل (_repNameKey) — نفس مفتاح الفكّ والتنظيف (Codex RES-…-office-independent)
+            push(nrm, _repNameKey(v), r);
         });
     });
     _repIdx={lit,nrm}; _repIdxSig=sig;
     return _repIdx;
 }
 // يرجّع {rep, candidates, stage} — rep=null فقط لمّا ما أكو ولا مرشّح أصلاً
+// أسماء مكاتب الطلبية الحالية (حيّة) — كل اسم حي مكتب مستقل بالمندوب (2026-12-03)
+let _repLive=null, _repLiveSrc=null, _repLiveLen=-1;
+function _repLiveNames(){
+    const o=appState.orders||[];
+    if(_repLiveSrc!==o || _repLiveLen!==o.length){ _repLive=new Set(o.map(x=>x.vendor)); _repLiveSrc=o; _repLiveLen=o.length; }
+    return _repLive;
+}
+// مفتاح الاسم الكامل: مثل _smNorm بس بلا قص بعد «/» — يوحّد «X&&» و«X %5» ويفرّق «بلادي/مصطفى» عن «بلادي/سيد حيدر»
+function _repNameKey(s){ return _smNorm(String(s||'').replace(/\//g,' ')); }
+
 function matchRepForOffice(vendorName){
     const empty={rep:null, candidates:[], stage:'none'};
     if(!vendorName) return empty;
     const idx=_repIndex();
     let c=idx.lit.get(vendorName), stage='exact';
     if(!c||!c.length){
-        const canon=resolveOffice(vendorName);
-        if(canon!==vendorName){ c=idx.lit.get(canon); stage='canon'; }
-        if(!c||!c.length){
-            const key=_smNorm(canon);
-            c=key?idx.nrm.get(key):null; stage='norm';
+        // بلا resolveOffice: المكتب المربوط (للوصول) ما يورث مندوب مكتب ثاني — هيچ راحت
+        // الاميرات/الثريا لمندوب غلط (مصطفى 2026-12-03)
+        // كل مكتب مستقل (مصطفى 2026-12-03): المفتاح الاسم الكامل (بلا قص بعد «/») فـ«بلادي/مصطفى» ≠ «بلادي/سيد حيدر».
+        // نورّث بس من صيغة قديمة لنفس الاسم (تختلف برموز/أرقام مثل && و%5، ومو بالطلبية الحالية)؛ اسم حي = مكتب ثاني.
+        // نفس القاعدة بالضبط بالفكّ والتنظيف — حتى المندوب ما يرجع بعد الفكّ.
+        const key=_repNameKey(vendorName);
+        c=key?idx.nrm.get(key):null; stage='norm';
+        if(c && c.length){
+            const live=_repLiveNames();
+            c=c.filter(r=>(r.vendorNames||[]).some(v=>v!==vendorName && _repNameKey(v)===key && !live.has(v)));
         }
     }
     if(!c||!c.length) return empty;
@@ -3298,12 +3315,14 @@ function showRepConflict(officeName){
             // ⚠️ الاسم اللي لسه موجود بالطلبية الحالية ما يُلمس أبداً: قد يكون مكتباً مختلفاً فعلاً
             // شارك نفس المفتاح لأن _smNorm يقطع كل شي بعد "/" (مثل «بلادي/مصطفى» و«بلادي/سيد حيدر»).
             try{
-                const key=_smNorm(resolveOffice(officeName));
+                // بلا resolveOffice: كان يمسح مكاتب المندوبين الثانيين لأنها «مربوطة» (2026-12-03)
+                // الاسم الكامل (بلا قص بعد «/») — ما يمسح مكتب ثاني يشارك نفس البداية (Codex backlog، 2026-12-03)
+                const key=_repNameKey(officeName);
                 const live=new Set((appState.orders||[]).map(o=>o.vendor));
                 let cleaned=0;
                 (appState.representatives||[]).forEach(other=>{
                     if(other===r || !other.vendorNames) return;
-                    const keep=other.vendorNames.filter(v=>!(_smNorm(resolveOffice(v))===key && !live.has(v)));
+                    const keep=other.vendorNames.filter(v=>!(_repNameKey(v)===key && !live.has(v)));
                     if(keep.length!==other.vendorNames.length){ cleaned+=other.vendorNames.length-keep.length; other.vendorNames=keep; }
                 });
                 if(cleaned) bumpRepIndex();
@@ -4373,8 +4392,10 @@ function unlinkRepFromOffice(name){
     if(!m.rep){ showToast('هذا المكتب أصلاً بدون مندوب'); return; }
     const who=[...new Set(m.candidates.map(r=>`${r.name||'—'} (${r.phone||'بدون رقم'})`))].join('\n• ');
     if(!confirm(`فكّ ربط المندوب عن مكتب "${name}"؟\n• ${who}\n\nالمكتب يصير «بدون مندوب». المندوب نفسه يبقى بقائمة المندوبين.`)) return;
-    const canon=resolveOffice(name), key=_smNorm(canon);
-    const same=v=>v===name || resolveOffice(v)===canon || (!!key && _smNorm(resolveOffice(v))===key);
+    // بلا resolveOffice: الفكّ يخص هذا المكتب بس، مو كل المكاتب المربوطة بيه للوصول (2026-12-03)
+    // الاسم الكامل وصيغه القديمة (مو بالطلبية) بس — مكتب ثاني بنفس البداية قبل «/» ما ينلمس (2026-12-03)
+    const key=_repNameKey(name), live=_repLiveNames();
+    const same=v=>v===name || (!!key && _repNameKey(v)===key && !live.has(v));
     appState.representatives.forEach(r=>{ if(r.vendorNames) r.vendorNames=r.vendorNames.filter(v=>!same(v)); });
     bumpRepIndex();
     computeOtherVendors(appState.orders);
@@ -5545,12 +5566,14 @@ async function buildImagesForVendor(vendorName){
     const chunks=[]; for(let i=0;i<items.length;i+=20) chunks.push(items.slice(i,i+20));
     const blobs=[];
     const safeName=vendorName.replace(/[\/\\?%*:|"<>]/g,'-');
+    // اسم الملف بس (مو عنوان الصورة): اللوحة ترفض '..' والنقطة بالبداية وأكثر من 150 حرف (sender_queue.IMG_NAME)
+    const fileBase=(safeName.replace(/\.{2,}/g,'.').replace(/^[.\s]+/,'').slice(0,130))||'office'; // 130: يبقى مجال لـprefix التفريد بـqBuildItems (حد اللوحة 150)
     for(let idx=0;idx<chunks.length;idx++){
         const chunk=chunks[idx];
         const chunkHasCheck=chunk.some(i=>i.isCheck);
         const canvas=await buildImageCanvas(chunk,safeName,idx,chunks.length,date,expiry,false,chunkHasCheck);
         const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',0.92));
-        blobs.push({blob,name:`${safeName}_${idx+1}.jpg`});
+        blobs.push({blob,name:`${fileBase}_${idx+1}.jpg`});
     }
     return blobs;
 }
@@ -5785,6 +5808,7 @@ window.qSrcCheck=qSrcCheck;
 async function qBuildItems(ready, putImage, onStep){
     const queueData=[];
     const failed=[];
+    const usedImgNames=new Set(); // Windows: الأسماء case-insensitive
     const date=document.getElementById('orderDateInput').value||new Date().toISOString().slice(0,10);
     const expiry=document.getElementById('expiryAlertInput').value||'';
     const afterText=qAfterForQueue();
@@ -5800,8 +5824,12 @@ async function qBuildItems(ready, putImage, onStep){
             // حفظ كل الصور
             const imageNames=[];
             for(const b of blobs){
-                await putImage(b.name,b.blob);
-                imageNames.push(`images/${b.name}`);
+                // RES-2026-12-01-img-dotdot #1: مكتبين ينتجون نفس اسم الملف بعد التنقية ← الثاني يكتب فوق صورة الأول
+                let fn=b.name;
+                for(let k=2; usedImgNames.has(fn.toLowerCase()); k++) fn=`${k}_${b.name}`;
+                usedImgNames.add(fn.toLowerCase());
+                await putImage(fn,b.blob);
+                imageNames.push(`images/${fn}`);
             }
             qLog(`  ✓ ${blobs.length} صورة محفوظة`);
 
@@ -11520,6 +11548,28 @@ function psMsgsApply(m){
     }
 }
 // ch = {key: value} من اللوحة — كل قيمة تتفحص مقابل الخيارات الموجودة؛ الغلط ينهمل. يرجّع تحذيرات (نص)
+// 👤 تعيين مندوب لمكتب من اللوحة (2026-12-03 — مصطفى مسافر وChrome ما يفتح v8 للـextension).
+// list=[{office, phone}]: المندوب لازم موجود بنفس الرقم (ما ينخلق مندوب ولا يتغيّر رقم)، والمكتب لازم
+// اسم معروف (بالطلبية أو عند مندوب أو بالربط). الأرقام تجي من اللوحة المحلية بس — مو بالكود.
+function psRepsApply(list, warn){
+    // تاب قديم: الحفظ ينرفض (saveToStorage) ← لا نعدّل الذاكرة ولا نعلن نجاح (Codex RES-2026-12-03-reps-apply #1)
+    if(typeof dataEpochStale==='function' && dataEpochStale()){ warn.push('👤 مندوبين: ما انعيّن شي — هذا التاب قديم، سوّ refresh للمنصور'); return; }
+    const dg=s=>String(s||'').replace(/\D/g,'');
+    const known=new Set((appState.orders||[]).map(o=>o.vendor));
+    (appState.representatives||[]).forEach(r=>(r.vendorNames||[]).forEach(v=>known.add(v)));
+    (appState.officeLinks||[]).forEach(l=>{ known.add(l.canonical); known.add(l.alias); });
+    let n=0, bad=0;
+    list.slice(0,100).forEach(x=>{
+        const office=String((x&&x.office)||''), ph=dg(x&&x.phone);
+        if(!office || !known.has(office) || ph.length<10){ bad++; return; }
+        const cands=(appState.representatives||[]).filter(r=>dg(r.phone)===ph);
+        if(!cands.length){ bad++; return; }
+        assignRepToVendor(cands.find(r=>(r.vendorNames||[]).length)||cands[0], office); n++;
+    });
+    if(n){ bumpRepIndex(); computeOtherVendors(appState.orders); renderRepsTable(); autoSave(); }
+    warn.push(`👤 مندوبين: انعيّن ${n} مكتب`+(bad ? ` · ${bad} ما انطبق (مكتب مو معروف أو رقم مو لمندوب موجود)` : ''));
+}
+
 async function psApply(ch){
     const warn=[], has=k=>Object.prototype.hasOwnProperty.call(ch,k);
     if(has('search')){ const s=document.getElementById('vendorSearch'); if(s) s.value=String(ch.search||'').slice(0,80); }
@@ -11575,6 +11625,7 @@ async function psApply(ch){
         if(changed) covRefresh();   // نفس زر «✓ طبّق»: يحفظ ph_covPolicy ويعيد حساب الطلبية
     }
     if(has('msgs') && ch.msgs && typeof ch.msgs==='object') psMsgsApply(ch.msgs);
+    if(has('reps') && Array.isArray(ch.reps)) psRepsApply(ch.reps, warn);
     renderVendorsList();
     updateQueueCounter();
     return warn;
