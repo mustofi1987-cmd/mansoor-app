@@ -6170,6 +6170,24 @@ function formatArchiveLabel(snap){
     const dateStr = d.toLocaleDateString('ar-IQ',{year:'numeric',month:'long',day:'numeric'});
     return `أرشيف يوم ${dayName} تاريخ ${dateStr}`;
 }
+// 🗂️ مقارنة الأرشيف للوحة التحكم (2026-12-07، طلب مصطفى): نفس __showArchiveComparison — آخر لقطة (أو المثبّتة 📌)
+// ضد الطلبيات الحالية، عدد المواد لكل مكتب. قراءة بس: ما تكتب ph_* ولا تغيّر المرجع.
+function archiveDigest(){
+    const all=archiveGetAll(), snap=archiveGetActive(all), cur=appState.orders||[];
+    const cnt=a=>{ const m=new Map(); (a||[]).forEach(o=>{ const v=String(o.vendor||''); m.set(v,(m.get(v)||0)+1); }); return m; };
+    const om=snap ? cnt(snap.orders) : new Map(), cm=cnt(cur);
+    const offices=[...new Set([...om.keys(), ...cm.keys()])].filter(Boolean).sort((a,b)=>a.localeCompare(b,'ar'));
+    const rows=offices.slice(0,1500).map(v=>{
+        const o=om.get(v)||0, c=cm.get(v)||0;
+        const st=!om.has(v) ? 'new' : !cm.has(v) ? 'gone' : c>o ? 'up' : c<o ? 'down' : 'same';
+        return {office:v.slice(0,120), old:om.has(v)?o:null, cur:cm.has(v)?c:null, st};
+    });
+    const od=document.getElementById('orderDateInput');
+    return {snap: snap ? {label:formatArchiveLabel(snap), id:String(snap.snapshot_id||''), at:snap.date||'', orderDate:snap.orderDate||'',
+                          offices:om.size, items:(snap.orders||[]).length} : null,
+            snaps:all.length, cur:{offices:cm.size, items:cur.length, orderDate:od ? od.value : ''}, rows, truncated:offices.length>1500};
+}
+
 window.formatArchiveLabel=formatArchiveLabel;
 
 function updateActiveSnapshotBadge(){
@@ -11777,6 +11795,7 @@ async function panelSendRun(cfg, s){
         let data;
         if(s.kind==='state') data=await psState();
         else if(s.kind==='apply'){ const warn=await psApply((s.args && s.args.changes) || {}); data=await psState(); data.warn=warn; }
+        else if(s.kind==='archive') data=archiveDigest();   // 🗂️ مقارنة الأرشيف — قراءة بس
         else return await post('/bridge/send/result',{ok:false, data:{error:'طلب مو معروف'}});
         await post('/bridge/send/result',{ok:true, data});
     }catch(e){ console.error('panel send', e); await post('/bridge/send/result',{ok:false, data:{error:String(e && e.message || e)}}); }
