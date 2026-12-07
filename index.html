@@ -4049,11 +4049,17 @@ function doImport(rows){
     const _isBlock=isWhatsAppBlockFormat(rows);
     doImport._lastParser=_isBlock?'WhatsApp-Block':'Tabular';
     const newOrders=_isBlock?parseWhatsAppBlocks(rows):processOrders(rows);
+    // 🗂️ الطلبية القديمة تنأرشف قبل أي تغيير (2026-12-07)
+    const _ar=ordersAutoArchive(appState.ordersRaw, newOrders);
+    // فشل الحفظ ما يوقف الاستيراد (Codex r1): المزامنة كاتبة CompareSheet قبل doImport — الإيقاف يخلّي الاثنين مو متطابقين
+    if(_ar.why==='save-failed') showToast('❌ الطلبية القديمة ما انأرشفت تلقائياً — فشل حفظ الأرشيف ('+(_ar.error||'save')+'). الطلبية الجديدة دخلت.');
+    else if(_ar.why==='no-delivery') showToast('⚠️ الطلبية القديمة ما انأرشفت تلقائياً — متابعة الوصول مو محمّلة (أرشف يدوي إذا تحتاجها)');
+    else if(_ar.saved) showToast('🗂️ انأرشفت الطلبية القديمة تلقائياً — '+_ar.offices+' مكتب، '+_ar.items+' مادة ('+_ar.orderDate+')');
     const newVendorsNorm=new Set(newOrders.map(o=>_smNorm(o.vendor)));
     const oldVendors=new Set(appState.orders.map(o=>o.vendor));
     oldVendors.forEach(v=>{ if(!newVendorsNorm.has(_smNorm(v))) unassignRepFromVendor(v); });
-    // الأرشفة التلقائية اتلغت بطلب المستخدم (2026-08-19) — تسبّبت بمقارنات مربكة وقت إعادة استيراد بلا دورة إرسال كاملة.
-    // الأرشفة الآن يدوية بالكامل فقط عبر زر "📸 أرشف الآن" — هو المصدر الوحيد لبيانات المقارنة (تصنيف تكرار الطلبية).
+    // (تاريخ) الأرشفة التلقائية اتلغت 2026-08-19 لأنها كانت تأرشف بإعادة استيراد نفس الطلبية؛ رجعت 2026-12-07 بشرط «محتوى جديد» (ordersAutoArchive فوق). — تسبّبت بمقارنات مربكة وقت إعادة استيراد بلا دورة إرسال كاملة.
+    // الأرشفة اليدوية تبقى أيضاً عبر زر "📸 أرشف الآن" — هو المصدر الوحيد لبيانات المقارنة (تصنيف تكرار الطلبية).
     // مسح موقف المندوب لمكتب فقط لو تغيّرت حالة وصوله الفعلية عن اللحظة اللي سُجّل بيها الموقف (بند 1.4)
     invalidateStancesOnArrivalChange();
     // سجل المُرسَل يخص جولة وحدة: سجل قديم بنفس رقم الإكسل ممكن يخفي صف من الطلبية الجديدة
@@ -4061,6 +4067,7 @@ function doImport(rows){
     sentLedgerChanged();
     appState.ordersRaw=newOrders;
     applyExcludeFilter();
+    try{ localStorage.setItem('ph_orders_pulled_at', new Date().toISOString()); }catch(_){}   // «آخر سحب لتبويب المكاتب» — تاريخ الأرشفة الجاية
     appState.sentVendors=new Set();
     appState.selectedVendor=null;
     document.getElementById('itemsTableBody').innerHTML='';
@@ -6049,6 +6056,40 @@ window.__archiveStore={
     },
     clear: async ()=>{ try{ localStorage.removeItem(ARCHIVE_KEY); }catch(_){} __archiveMem=null; try{ await ordIdbPut(ARCHIVE_IDB_KEY,''); }catch(_){} }
 };
+
+// 🗂️ أرشفة تلقائية قبل ما تدخل طلبية جديدة (مصطفى 2026-12-07: «إذا غيّرت تبويب الطلبيات يعني طلبية جديدة»).
+// الإشارة = محتوى الطلبية تغيّر (sentLedgerRoundSig) — نفس المحتوى = ولا شي (مشكلة آب 2026-08-19 ما ترجع).
+// نفس مصدر زر «أرشف الآن» (المكاتب غير الواصلة كلياً) بلا confirm/prompt/تنزيل؛ التاريخ = آخر سحب لتبويب المكاتب
+// (ph_orders_pulled_at، يوم بغداد) وإلا نفس افتراض اليدوي. ما يتكرر لنفس الطلبية (cycleSig). يمسح 📌 بعد نجاح الحفظ.
+function ordersAutoArchive(oldOrders, newOrders){
+    if(!(oldOrders||[]).length) return {saved:false, why:'first'};
+    const oldSig=sentLedgerRoundSig(oldOrders);
+    if(oldSig===sentLedgerRoundSig(newOrders)) return {saved:false, why:'same'};
+    if(!((dtState && dtState.data)||[]).length) return {saved:false, why:'no-delivery'};
+    const orders=computeArchivableOfficesFromDT();
+    if(!orders.length) return {saved:false, why:'none-eligible'};
+    const all=archiveGetAll();
+    if(all.some(x=>x && x.cycleSig===oldSig)) return {saved:false, why:'dup'};
+    const day=iso=>{ const t=Date.parse(iso); return isNaN(t) ? '' : new Date(t+3*3600e3).toISOString().slice(0,10); };   // بغداد UTC+3
+    let pulled='', wa='';
+    try{ pulled=localStorage.getItem('ph_orders_pulled_at')||''; wa=localStorage.getItem('ph_dt_wa_orderdate')||''; }catch(_){}
+    const odIn=document.getElementById('orderDateInput');
+    const orderDate=day(pulled) || wa || (odIn && odIn.value) || new Date().toISOString().slice(0,10);
+    const now=new Date(), pad=n=>String(n).padStart(2,'0');
+    const snapId=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+'_'+pad(now.getHours())+'-'+pad(now.getMinutes())+'-'+pad(now.getSeconds());
+    const vendorSet=new Set(orders.map(o=>o.vendor));
+    const snap={snapshot_id:snapId, date:now.toISOString(), orderDate, vendor_count:vendorSet.size, item_count:orders.length,
+        auto:true, cycleSig:oldSig,
+        orders:orders.map(o=>({vendor:o.vendor, itemName:o.itemName, requiredQty:o.requiredQty, requiredQtyNum:o.requiredQtyNum||0,
+            gap1:o.currentGap1||0, gap2:o.currentGap2||0, itemStatus:dtItemStatus(o.vendor, o.itemName), finalOfficeStatus:officeArrivalStatus(o.vendor),
+            company:o.company||'', share:o.share||0, decision:o.decision||'', coverage:o.coverage||'', expiry:o.expiry||'', hasOtherVendors:o.hasOtherVendors||false}))};
+    try{ if(window.ovdSnapshotSummary) snap.ovd=window.ovdSnapshotSummary([...vendorSet]); }catch(e){ console.warn('ovd summary', e); }
+    const next=[snap, ...all].slice(0,5);
+    try{ archiveSaveAll(next); }catch(e){ return {saved:false, why:'save-failed', error:String(e && e.message || e)}; }
+    try{ localStorage.removeItem(ACTIVE_SNAP_KEY); }catch(_){}
+    try{ if(typeof renderVendorsList==='function') renderVendorsList(); if(typeof updateActiveSnapshotBadge==='function') updateActiveSnapshotBadge(); }catch(_){}
+    return {saved:true, why:'saved', id:snapId, offices:vendorSet.size, items:orders.length, orderDate};
+}
 
 function archiveSaveSnapshot(orders, orderDateOverride, skipJsonExport){
     if(!orders || !orders.length) return;
