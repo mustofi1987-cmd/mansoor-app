@@ -563,6 +563,7 @@
         <h1 class="text-xl font-black">مذخر أدوية المنصور</h1>
     </div>
     <div class="hdr-actions flex gap-2 flex-wrap items-center">
+        <span id="dataAgeBadge" class="hidden" style="font-size:12px;font-weight:700" title="تاريخ كود هذي الصفحة · تاريخ النسخة الاحتياطية اللي انستعادت هنا"></span>
         <span id="checkDataBadge" class="hidden" title="بيانات Check محملة">🔍 Check: <span id="checkDataLabel">—</span></span>
         <span id="activeSnapshotBadge" class="hidden" title="المرجع النشط للمقارنة">📌 <span id="activeSnapshotLabel">—</span></span>
         <div id="serverSyncProgressWrap" class="hidden" style="display:flex;align-items:center;gap:8px;width:100%;max-width:280px">
@@ -6809,9 +6810,13 @@ function dtMovementMatches(row, compare, value){
 // الطلبية تكملة لـ60/135 يوم فحجمها ما يعني شي ثابت.
 // isLinkedArrival مستبعد: الواصل منسوخ من مكتب مرتبط، فالمادة كانت تنعدّ مرتين.
 const DT_SOLDOUT_COV_DAYS=10, DT_SOLDOUT_PCT_NOMOV=0.15;
+function dtIsNoMatch(r){ return /^no match/i.test(String(r.dispense||'').trim()); }   // عمود Dispense Today = «No Match»
 function dtSoldOutInfo(r){
     const none={flag:false, cov:null, neg:false, noMov:false};
     if(r.isLinkedArrival) return none;
+    // «No Match / Not in System» (2026-12-05): التحليل ما لكى المادة بالمخزن ← Check Total Stock = 0 مو حقيقي (رصيد مجهول)،
+    // فما تنحسب «وصل وخلص». مثال حي: SUSSINA وصل 1200 ورصيده «0» = No Match. 42 سطر واصل بهالحالة بإكسل 2026-12-05.
+    if(dtIsNoMatch(r)) return none;
     const arr=parseFloat(r.qtyArr);
     const stockRaw=r.checkTotalStock;
     if(isNaN(arr) || arr<=0 || stockRaw==='' || stockRaw==='NA') return none;
@@ -6823,12 +6828,17 @@ function dtSoldOutInfo(r){
     return {flag:bal<=DT_SOLDOUT_PCT_NOMOV*arr, cov:null, neg:stock<0, noMov:true, bal, day};
 }
 
-// ---- كمية التصبيرة: نفس قاعدة الطلبية — 60 يوم بلا @ · 135 يوم مع @ (قرار المستخدم 2026-09-13) ----
+// ---- كمية التصبيرة: الهدف = أيام «سياسة التغطية والهدف» بتبويب المكاتب (مفحوص @ / غير مفحوص)، دائماً — حتى لو
+// السياسة مطفية (قرار مصطفى 2026-12-05؛ قبلها ثابت 60 بلا @ · 135 مع @ من 2026-09-13). تغيير الرقم هناك = يتغيّر هنا.
 // المقترح = الصرف اليومي × الهدف − الرصيد (السالب صفر). الكمية اللي بالطريق **ما تنطرح** (قرار المستخدم).
 // بلا صرف شهري → بلا مقترح، المستخدم يكتبها يدوياً.
 // التعديل اليدوي ينحفظ بـlocalStorage بمفتاح المكتب+المادة، ويسقط تلقائياً إذا تغيّر الرصيد
 // (مزامنة جديدة) حتى ما يبقى رقم قديم مطبّق على طلبية ثانية.
-const DT_TARGET_DAYS=60, DT_TARGET_DAYS_AT=135;
+function dtTargetDays(r){
+    const k=String(r.item||'').includes('@') ? 'tgtAt' : 'tgtNo', raw=covPolicy()[k];
+    const v=typeof raw==='number' ? raw : (typeof raw==='string' && raw.trim()!=='' ? Number(raw) : NaN);
+    return Number.isFinite(v) && v>=0 ? v : COV_POLICY_DEFAULT[k];   // ph_covPolicy تالف/فارغ ← الافتراضي، مو NaN ولا صفر
+}
 
 // ---- نفس المادة بأكثر من مكتب (قرار المستخدم 2026-09-13) ----
 // الرصيد والصرف على مستوى المادة، فلو كل صف يحسب لحاله المادة تنطلب مرتين.
@@ -6870,7 +6880,7 @@ function dtSoldOutRaw(r){
     if(dtSoldOutPrimary(r)!==r) return 0;
     // بلا صرف شهري → نفس آخر وصول (qtyArr) — قرار المستخدم 2026-09-13. فوق 100 = شارة «راجع» مو سقف
     if(s.noMov) return Math.max(0, parseFloat(r.qtyArr)||0);
-    return Math.max(0, s.day*(r.item.includes('@')?DT_TARGET_DAYS_AT:DT_TARGET_DAYS) - s.bal);
+    return Math.max(0, s.day*dtTargetDays(r) - s.bal);
 }
 // نفس RoundQty مال الإكسل حرفياً (vba/Module70.bas:161 = Module95.bas:871، طابور الطلبيات):
 // ≤0 → 0 · <30 → 20 · <1000 → أقرب 10، وإذا صار ضمن 10 من مية كاملة → أقرب 100 · ≥1000 → أقرب 100.
@@ -8191,13 +8201,13 @@ function dtSoCalcText(r){
     const sug=dtSoldOutSuggest(r), raw=dtSoldOutRaw(r);
     if(dtSoldOutPrimary(r)!==r) return '';   // سطر «⬅ الكمية على» يكفي
     if(s.noMov) return `بلا صرف شهري → آخر وصول ${parseFloat(r.qtyArr)||0} → ${sug}`;
-    const T=r.item.includes('@')?DT_TARGET_DAYS_AT:DT_TARGET_DAYS, fx=v=>String(Math.round(v*10)/10);
+    const T=dtTargetDays(r), fx=v=>String(Math.round(v*10)/10);
     return `صرف شهري ${r.movement} ÷ 30 = ${fx(s.day)}/يوم × ${T} يوم = ${Math.round(s.day*T)} − رصيد ${fx(s.bal)} = ${Math.round(raw)} → ${sug}  (الصرف: ${dtMovementSrcText(r)})`;
 }
 function dtSoldOutQtyCellHTML(r){
     if(!dtSoldOutInfo(r).flag) return '<span class="text-gray-300">—</span>';
     const q=dtSoldOutQty(r);
-    const target=r.item.includes('@')?DT_TARGET_DAYS_AT:DT_TARGET_DAYS;
+    const target=dtTargetDays(r);
     const title = dtSoCalcText(r) || (dtSoldOutInfo(r).noMov ? `مقترح ${q.sug} = آخر وصول (بلا صرف شهري)` : `مقترح ${q.sug} = الصرف اليومي × ${target} يوم − الرصيد`);
     const rv=dtSoldOutReview(r);
     const expNear=dtSoExpiryNear(r), boost=dtBoostActive(r);
@@ -9869,6 +9879,35 @@ const DT_SO_TOGGLES={
     others: {t:'🏢 بمكاتب أخرى',      c:'#0f766e', bg:'rgba(204,251,241,0.7)', f:r=>(dtItemOfficeIndex().get(_matNorm(r.item))||[]).some(x=>x.office!==r.office), title:'نفس المادة بمكتب ثاني — شوف عمود «مكاتب أخرى»'},
     skipped:{t:'✕ محذوفة',            c:'#475569', bg:'rgba(226,232,240,0.8)', f:r=>dtSoIsSkipped(r)},
 };
+// 📬 ملخص الوصول للوحة (تنبيه الوصول الجديد + تقرير «وصل وخلص» اليومي — قرار مصطفى 2026-12-05):
+// نفس حقول التبويب (الحالة المصحَّحة · طُلب/وصل · الإكسباير · السبب) بلا حساب جديد. الأسطر المنسوخة من روابط المكاتب تنشال (تكرار).
+function dtArrivalDigest(){
+    const S=(v,n)=>String(v==null?'':v).slice(0,n||120), N=v=>{ const x=parseFloat(String(v).replace(/,/g,'')); return isNaN(x)?null:x; };
+    // «الرصيد كان ← صار» (طلب مصطفى 2026-12-05): كان = رصيد المنصور وقت الطلبية (CompareSheet «Mansour Bal» = o.cv.bal،
+    // لكل مادة مو لكل مكتب)، صار = Check Total Stock هسه. طلبية بلا cv (ملف قديم) = ماكو «كان».
+    const balAtOrder=new Map();
+    (appState.ordersRaw||[]).forEach(o=>{ if(o && o.cv){ const k=_matNorm(o.itemName); if(!balAtOrder.has(k)) balAtOrder.set(k, N(o.cv.bal)); } });
+    const BO=r=>{ const k=_matNorm(r.item); return balAtOrder.has(k) ? balAtOrder.get(k) : null; };
+    const arrivals=[];
+    (dtState.data||[]).forEach(r=>{
+        if(r.isLinkedArrival || arrivals.length>=3000) return;
+        const st=dtEffectiveStatus(r), arr=N(r.qtyArr);
+        if(!DT_ARRIVED_STATUSES.has(st) || !(arr>0)) return;
+        arrivals.push({office:S(r.office), item:S(r.item), st, label:DT_ITEM_STATUS_LABEL[st]||st, req:N(r.qtyReq), reqText:S(dtQtyReqText(r),20), arr,
+            keep:N(r.keepQty), ret:N(r.returnQty), retInfo:S(r.returnInfo,200), // Keep/Return Qty + Return Info (سطره الثاني = سبب الإرجاع) — كارت «يحتاج إرجاع» = returnQty>0
+            mov:N(r.movement), bal:dtIsNoMatch(r)?null:N(r.checkTotalStock), noMatch:dtIsNoMatch(r), balOrder:BO(r), expiry:S(r.expiry,60), near:dtSoExpiryNear(r)||'', reason:S(r.reason,200)});
+    });
+    // تفاصيل التنبيه (طلب مصطفى 2026-12-05): جان مطلوب كذا · صرف شهري · هدف الأيام اللي انحسب بيه التعزيز
+    // sug = الكمية الفعلية اللي تنرسل (التعديل اليدوي إذا موجود — dtSoldOutQty)، auto = المقترح المحسوب (RES returns-r3 #1)
+    const soldOut=dtSoBaseRows().slice(0,3000).map(r=>{ const s=dtSoldOutInfo(r), q=dtSoldOutQty(r);
+        return {office:S(r.office), item:S(r.item), arr:N(r.qtyArr), req:N(r.qtyReq), reqText:S(dtQtyReqText(r),20),
+            mov:N(r.movement), days:s.noMov?null:dtSoCovDays(s), sug:N(q.qty), edited:!!q.edited, auto:N(q.sug),
+            tgt:s.noMov?null:dtTargetDays(r),
+            // «شكد بقى» + الصرف المضخّم (طلب مصطفى 2026-12-05): الرصيد الحالي، والخام إذا الصرف مصحّح، وشارة «راجع» نفسها مال التبويب
+            st:dtEffectiveStatus(r), bal:N(r.checkTotalStock), balOrder:BO(r), movRaw:dtMovementCorrected(r)?N(r.movementRaw):null, fake:dtSoReviewIsFake(r),
+            rev:S(dtSoldOutReview(r)||'',160)}; });
+    return {v:1, at:new Date().toISOString(), rows:(dtState.data||[]).length, arrivals, soldOut};
+}
 function dtSoBaseRows(){
     if(!dtState.data || !dtState.data.length) return [];
     const scope=dtState.excludeOutOfScope && dtState.officeAllowSet;
@@ -11084,6 +11123,45 @@ function qsReadAoaRaw(wb, sheetName){
     let aoa=XLSX.utils.sheet_to_json(wb.Sheets[sheetName],{header:1, defval:'', blankrows:false, raw:true});
     return aoa.map(r=>Array.isArray(r)?r.map(isoDate):r);
 }
+// فحص ما بعد المزامنة (المرحلة 1 — 2026-12-05): يقارن الشيت الجديد بالنسخة المحفوظة قبله. تحذير بس، ما يمنع الحفظ
+// (العتبات قرار مصطفى — opt). فاضي بعد ما كان بيه أسطر · نزول الأسطر > dropPct% · أعمدة اختفت.
+function syncSanity(prev, headers, n, opt){
+    const o=Object.assign({dropPct:50, minPrevRows:20}, opt||{}), w=[];
+    if(!prev) return w;
+    const pn=prev.rowCount!=null ? +prev.rowCount : (Array.isArray(prev.rows) ? prev.rows.length : 0);
+    if(n===0 && pn>0) w.push('الشيت طلع فاضي (قبل '+pn+' سطر)');
+    else if(pn>=o.minPrevRows && n<pn*(1-o.dropPct/100)) w.push('الأسطر نزلت من '+pn+' إلى '+n);
+    const now=new Set((headers||[]).filter(Boolean));
+    const lost=(prev.headers||[]).filter(h=>h && !now.has(h));
+    if(lost.length) w.push('أعمدة اختفت: '+lost.slice(0,5).join('، ')+(lost.length>5 ? ' (+'+(lost.length-5)+')' : ''));
+    return w;
+}
+// عمر البيانات: ≤ يوم أخضر · ≤ 3 أيام أصفر · أكثر أحمر
+function syncAgeBadge(iso, now){
+    const t=iso ? new Date(iso).getTime() : NaN;
+    if(isNaN(t)) return {txt:'', color:''};
+    const h=Math.max(0, ((now==null ? Date.now() : now)-t)/36e5);
+    return {txt: h<1 ? 'قبل أقل من ساعة' : h<24 ? 'قبل '+Math.floor(h)+' ساعة' : 'قبل '+Math.floor(h/24)+' يوم',
+            color: h<=24 ? '#15803d' : h<=72 ? '#b45309' : '#b91c1c'};
+}
+// نص سطر «آخر مزامنة» لسجل مخزّن: وقت المزامنة + عمرها + تاريخ حفظ ملف الإكسل (المصدر) + تحذيرات الفحص
+function syncStampText(rec, now){
+    if(!rec || !rec.importedAt) return {txt:'لم تتم المزامنة بعد', color:''};
+    const b=syncAgeBadge(rec.importedAt, now), m=rec.srcFile && rec.srcFile.mtime;
+    const w=rec.sanity && Array.isArray(rec.sanity.warnings) ? rec.sanity.warnings : [];
+    return {txt:'آخر مزامنة: '+fmtDateTime(rec.importedAt)+(b.txt ? ' ('+b.txt+')' : '')
+              +(m ? ' · ملف الإكسل محفوظ '+fmtDateTime(new Date(m).toISOString()) : '')
+              +(w.length ? ' · ⚠️ '+w.join(' · ') : ''),
+            color: w.length ? '#b45309' : b.color};
+}
+// يقرا السجل المحفوظ قبل الاستبدال ويرجّع حقل sanity للسجل الجديد (أو null)؛ التحذيرات تنجمع بـwindow.__syncWarnings
+// وqsRunOnWb يعرضها برسالة المزامنة (مباشرة أو حسب التبويب). فشل القراءة = بلا فحص، الحفظ يكمل.
+async function syncCheckPrev(storeKey, headers, n){
+    let prev=null; try{ prev=await window.__excelStore.getSheet(storeKey); }catch(_){}
+    const warnings=syncSanity(prev, headers, n);
+    (window.__syncWarnings=window.__syncWarnings||{})[storeKey]=warnings;
+    return warnings.length ? {warnings, prevRows:prev ? prev.rowCount : null} : null;
+}
 async function qsStoreSheet(storeKey, aoa, extra){   // extra: fields kept on the record itself (quota tab: srcAt = Odoo export time of this snapshot)
     const headers=(aoa[0]||[]).map(h=>String(h||''));
     const rows=aoa.slice(1).map(r=>{
@@ -11091,15 +11169,16 @@ async function qsStoreSheet(storeKey, aoa, extra){   // extra: fields kept on th
         headers.forEach((h,idx)=>{ if(h) obj[h]=r[idx]==null?'':r[idx]; });
         return obj;
     });
+    const sanity=await syncCheckPrev(storeKey, headers, rows.length);
     const importedAt=new Date().toISOString();
-    await excelDbPut(storeKey, Object.assign({}, extra, { sheetName:storeKey, headers, rows, rowCount:rows.length, importedAt, srcFile:window.__srcFile||null }));   // srcFile = اسم/تاريخ حفظ ملف الإكسل المختار — حارس الملف القديم (qSrcCheck)
+    await excelDbPut(storeKey, Object.assign({}, extra, { sheetName:storeKey, headers, rows, rowCount:rows.length, importedAt, srcFile:window.__srcFile||null, sanity }));   // srcFile = اسم/تاريخ حفظ ملف الإكسل المختار — حارس الملف القديم (qSrcCheck)
     return importedAt;
 }
 async function qsShowStamp(elId, storeKey){
     const el=document.getElementById(elId); if(!el) return;
     try{
         const rec=await window.__excelStore.getSheet(storeKey);
-        el.textContent = rec && rec.importedAt ? ('آخر مزامنة: '+fmtDateTime(rec.importedAt)) : 'لم تتم المزامنة بعد';
+        const s=syncStampText(rec); el.textContent=s.txt; el.style.color=s.color;
     }catch(_){ el.textContent='—'; }
 }
 // opts: {statusId, requiredLabel, findSheet(wb)->name|null, onFound(wb,sheetName), [missingMsg(wb), okStatus, okToast]}
@@ -11113,9 +11192,12 @@ async function qsRunOnWb(opts, wb){
             if(statusEl) statusEl.textContent=msg;
             return {ok:false, msg};
         }
+        window.__syncWarnings={};   // فحص ما بعد المزامنة: syncCheckPrev يعبّيها لكل مخزن ينكتب بهالمزامنة
         await opts.onFound(wb, sheetName);
-        if(statusEl) statusEl.textContent=opts.okStatus||'✅ تمت المزامنة';
-        return {ok:true, msg:opts.okToast||('✅ مزامنة سريعة: '+sheetName)};
+        const warns=[].concat(...Object.values(window.__syncWarnings||{}));
+        const tail=warns.length ? ' · ⚠️ '+warns.join(' · ') : '';   // تحذير بس — المزامنة تمّت
+        if(statusEl) statusEl.textContent=(opts.okStatus||'✅ تمت المزامنة')+tail;
+        return {ok:true, msg:(opts.okToast||('✅ مزامنة سريعة: '+sheetName))+tail, warn:!!warns.length};
     }catch(e){
         if(statusEl) statusEl.textContent='❌ خطأ: '+e.message;
         console.error('quick sync failed', e);
@@ -11203,8 +11285,8 @@ function tabSyncOpen(){
 async function tabSyncStamps(){
     let all={}; try{ all=await window.__excelStore.getAll(); }catch(_){ return; }
     document.querySelectorAll('#tabSyncList [data-ts-stamp]').forEach(el=>{
-        const rec=all[TAB_SYNC_STORE[el.dataset.tsStamp]];
-        el.textContent=rec && rec.importedAt ? 'آخر مزامنة: '+fmtDateTime(rec.importedAt) : 'لم تتم المزامنة بعد';
+        const s=syncStampText(all[TAB_SYNC_STORE[el.dataset.tsStamp]]);
+        el.textContent=s.txt; el.style.color=s.color;
     });
 }
 // «المكاتب» تعيد بناء الطلبيات من CompareSheet — ما تتأشّر إلا باليد، وما تنحفظ ويه آخر اختيار
@@ -11234,9 +11316,9 @@ async function tabSyncRun(wb, sel){
         }
         else if(k==='netPrice' && netDone) r={ok:true, msg:'✅ انسحبت ويه البونصات'};
         else if(!qsTabs[k]) r={ok:false, msg:'❌ التبويب ما مسجَّل للمزامنة'};
-        else r=await qsRunOnWb(qsTabs[k], wb);
+        else r=await qsRunOnWb(qsTabs[k], wb);   // r.warn = فحص ما بعد المزامنة لگى شي (النص بـr.msg)
         out.push({key:k, ok:r.ok, msg:r.msg});
-        setRes(k, r.msg, r.ok?'#15803d':(r.skip?'#6b7280':'#b91c1c'));
+        setRes(k, r.msg, r.warn?'#b45309':(r.ok?'#15803d':(r.skip?'#6b7280':'#b91c1c')));
     }
     const okN=out.filter(x=>x.ok).length;
     tabSyncStamps();
@@ -11471,7 +11553,12 @@ async function panelBridgeRun(cfg, req){
         all.forEach(k=>{ results[k]={ok:false, msg:'❌ تبويب مو مسموح من اللوحة', started:false}; });
         out.forEach(x=>{ results[x.key]={ok:x.ok, msg:x.msg, before:before[x.key]||'', importedAt:after[x.key]||'', started:true}; });
         await linkedXlPut('panelLast', {req_id:req.req_id, cid:PANEL_CID, results, at:new Date().toISOString()});
-        for(let i=0;i<3 && !(await post('/bridge/result',{results})); i++) await new Promise(r=>setTimeout(r,2000));
+        // 📬 ملخص الوصول يروح ويه النتيجة بس (ما ينحفظ بـpanelLast) — اللوحة تقارنه بالفحص السابق وتنبّه بالجديد
+        let sendRes=results;
+        if(results.delivery && results.delivery.ok){ try{ sendRes=Object.assign({}, results, {delivery:Object.assign({}, results.delivery, {digest:dtArrivalDigest()})});
+            if(JSON.stringify(sendRes).length>3e6) sendRes=results; }catch(e){ sendRes=results; console.error('dtArrivalDigest', e); } }
+        // المحاولة الأخيرة بلا الملخص — الملخص ما يضيّع نتيجة المزامنة أبد
+        for(let i=0;i<3 && !(await post('/bridge/result',{results:i<2?sendRes:results})); i++) await new Promise(r=>setTimeout(r,2000));
         const okN=out.filter(x=>x.ok).length;
         panelBridgeShow((okN===all.length?'✅':'⚠️')+' مزامنة اللوحة: '+okN+' من '+all.length, okN===all.length?'#15803d':'#b91c1c');
     }catch(e){ await sendAll('❌ '+(e && e.message || e), began); }
@@ -12330,6 +12417,7 @@ window.onload=async()=>{
                 const payload=JSON.parse(e.target.result);
                 if(!(await window.safetyBackupThen('تستبدل البيانات بالملف المختار'))) return;
                 const r=await applyBackupPayload(payload);
+                dataSrcMark(r, r.failures && r.failures.length);   // 📱 تاريخ البيانات (بعد applyBackupPayload — هي تمسح localStorage)
                 // (ب) 2026-11-10: أي فشل بعد ما انحفظت الطلبيات = ❌ بالاسم، مو ✅
                 if(r.failures && r.failures.length){
                     alert(`❌ الاستعادة ناقصة — المفاتيح والطلبيات انستعادت، بس هذني فشلن:\n`+r.failures.map(f=>'- '+f).join('\n')+'\n\nالنسخة الاحتياطية اللي نزلت قبل الاستعادة بيها بياناتك القديمة.\nسيتم إعادة تحميل الصفحة');
@@ -12344,6 +12432,31 @@ window.onload=async()=>{
     };
 
     // زر "تحديث من السيرفر" — يظهر بس على نسخة الموبايل (mobile-serve) لأنه يعتمد على /latest_backup.json
+    // 📱 سطر «الكود · البيانات» على الموبايل (قرار مصطفى 2026-12-05 «ج») — اللابتوب هو المصدر فيختفي هناك (file://).
+    // الكود = document.lastModified (GitHub Pages يرسل Last-Modified) · البيانات = تاريخ النسخة الاحتياطية اللي انستعادت هنا.
+    const DATA_SRC_KEY='ui_data_src_at';   // مو ph_*: ما يدخل بالنسخة الاحتياطية، ولا يرفعه جهاز لجهاز
+    function dataSrcMark(r, partial){
+        try{ const at=r && r.srcDate ? new Date(r.srcDate) : null;
+            localStorage.setItem(DATA_SRC_KEY, JSON.stringify({at:at && !isNaN(at) ? at.toISOString() : '', partial:!!partial, restoredAt:new Date().toISOString()})); }catch(_){}
+    }
+    function dataAgeText(rec, codeIso, now){
+        const f=d=>d.toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+        const code=codeIso ? new Date(codeIso) : null, at=rec && rec.at ? new Date(rec.at) : null;
+        const h=at && !isNaN(at) ? (now-at)/36e5 : null;
+        const color=h===null ? '#b91c1c' : h<=24 ? '#15803d' : h<=72 ? '#b45309' : '#b91c1c';
+        return {color, txt:'📱 الكود: '+(code && !isNaN(code) ? f(code) : '؟')+' · البيانات: '+(h===null ? 'ما معروفة — حدّث مرة' : f(at)+(rec.partial ? ' (ناقصة)' : ''))};
+    }
+    function dataAgeRender(){
+        const b=document.getElementById('dataAgeBadge'); if(!b) return;
+        if(location.protocol==='file:'){ b.classList.add('hidden'); return; }
+        let rec=null; try{ rec=JSON.parse(localStorage.getItem(DATA_SRC_KEY)||'null'); }catch(_){}
+        const lm=new Date(document.lastModified);
+        const codeIso=!isNaN(lm) && Math.abs(Date.now()-lm)>5000 ? lm.toISOString() : '';   // بلا Last-Modified المتصفح يعطي «هسه»
+        const t=dataAgeText(rec, codeIso, new Date());
+        b.textContent=t.txt; b.style.color=t.color; b.classList.remove('hidden');
+    }
+    dataAgeRender();
+
     (function setupServerSyncButton(){
         const btn=document.getElementById('serverSyncBtn');
         if(!btn) return;
@@ -12411,6 +12524,7 @@ window.onload=async()=>{
                 const payload=JSON.parse(jsonText);
                 const r=await applyBackupPayload(payload);
                 const bad=r.failures||[];
+                dataSrcMark(r, bad.length);
                 let msg=(bad.length ? `❌ التحديث من اللابتوب ناقص — ${bad.length} جزء فشل:\n`+bad.map(f=>'- '+f).join('\n')+'\n\n' : '✅ تم التحديث من اللابتوب\n')+`• ${r.orders||'?'} طلبية\n• ${r.vendors||'?'} مكتب\n• ${r.auditRestored} صف تدقيق`;
                 if(r.lsFailed && r.lsFailed.length){
                     msg+=`\n\n⚠️ ${r.lsFailed.length} مفتاح ما انحفظ (مساحة تخزين):\n`+r.lsFailed.map(f=>`- ${f.key} (${(f.size/1024).toFixed(0)}KB): ${f.error}`).join('\n');
@@ -12823,6 +12937,7 @@ window.onload=async()=>{
                 // العلامة بعد applyBackupPayload حصراً (هي تسوي localStorage.clear)، وبس لو كلشي نزل — حتى الشريط يعرضها مرة ثانية لو لا
                 const bad=r.failures||[];
                 if(!sheetsFailed.length && !bad.length) markDataSha(remoteSha);
+                dataSrcMark(r, sheetsFailed.length || bad.length);
                 let msg=(bad.length ? `❌ التحديث من GitHub ناقص — ${bad.length} جزء فشل:\n`+bad.map(f=>'- '+f).join('\n')+'\n\n' : '✅ تم التحديث من GitHub\n')+`• ${r.ordersRestored||r.orders||'?'} مادة\n• ${r.vendorsRestored||r.vendors||'?'} مكتب قبل الفلاتر (انحفظ وتأكدت منه)\n• ${r.auditRestored} صف تدقيق\n• ${r.sheetsRestored} sheet`;
                 if(r.srcDate){ const d=new Date(r.srcDate); if(!isNaN(d)) msg+=`\n• وقت الرفع: ${d.toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`; }
                 if(r.lsFailed&&r.lsFailed.length){
@@ -20366,7 +20481,7 @@ window.onload=async()=>{
 
     const expState={
         data:[], colLabels:{...EXP_COL_DEFAULT},
-        urgFilter:'all', typeFilter:'all',
+        urgFilters:new Set(), typeFilter:'all',   // شرائح الإكسباير: فارغة = الكل، أكثر من وحدة = OR (منتهي + خلال شهر)
         companyFilters:new Set(), statusFilters:new Set(),
         zerpFilters:new Set(), modeFilters:new Set(),
         balanceFilters:new Set(), decisionFilters:new Set(),
@@ -20511,14 +20626,37 @@ window.onload=async()=>{
         expState.data.forEach(x=>{ const u=expUrgency(x); if(c[u]!==undefined) c[u]++; });
         return c;
     };
+    // شرائح الإكسباير (2026-12-02): الكاردات وشريط الألوان يشتغلون على نفس expState.urgFilters.
+    // ضغطة = تضيف/تشيل الشريحة، فتكدر تختار «منتهي» + «خلال شهر» سوه. «الكل» يفرّغ المجموعة.
+    function expSyncUrgUI(){
+        const s=expState.urgFilters;
+        document.querySelectorAll('#expStatCards .stat-card').forEach(c=>{
+            const on=c.dataset.ef==='all'?!s.size:s.has(c.dataset.ef);
+            c.classList.toggle('active',on); c.setAttribute('aria-pressed',on?'true':'false');
+        });
+        document.querySelectorAll('#expLegend [data-urgl]').forEach(b=>{
+            const on=s.has(b.dataset.urgl);
+            b.setAttribute('aria-pressed',on?'true':'false');
+            b.style.outline=on?'2px solid #007AFF':'none'; b.style.opacity=(!s.size||on)?'1':'0.55';
+        });
+    }
+    function expToggleUrg(k){
+        const s=expState.urgFilters;
+        if(k==='all') s.clear(); else if(s.has(k)) s.delete(k); else s.add(k);
+        expSyncUrgUI(); renderExpiry();
+    }
     // دليل الألوان فوق الجدول — نفس EXP_URG_* + لون عمود الرصيد اللي يغلب الشريحة
+    // شرائح الإكسباير صارت أزرار فلترة (مصطفى 2026-12-01: «الفلتر لا يعمل مكتوب عليه الالوان»)؛ علامتا الرصيد توضيح بس.
     (function legend(){
         const el=document.getElementById('expLegend');
         if(!el){ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', legend, {once:true}); return; }
-        const sw=(bg,bd,txt)=>`<span style="background:${bg};border-right:4px solid ${bd};border-radius:6px;padding:3px 8px;font-weight:700;color:#1C1C1E">${txt}</span>`;
+        const css=(bg,bd)=>`background:${bg};border-right:4px solid ${bd};border-radius:6px;padding:3px 8px;font-weight:700;color:#1C1C1E`;
+        const sw=(bg,bd,txt)=>`<span style="${css(bg,bd)}">${txt}</span>`;
+        const btn=(k)=>`<button type="button" data-urgl="${k}" aria-pressed="false" title="فلترة — تكدر تختار أكثر من لون" style="${css(EXP_URG_BG[k],EXP_URG_COLORS[k])};cursor:pointer">${EXP_URG_LABELS[k]}</button>`;
         el.innerHTML='<span class="text-gray-500 font-bold ml-1">الألوان:</span>'
-            +Object.keys(EXP_URG_LABELS).map(k=>sw(EXP_URG_BG[k], EXP_URG_COLORS[k], EXP_URG_LABELS[k])).join('')
+            +Object.keys(EXP_URG_LABELS).map(btn).join('')
             +sw('rgba(255,59,48,0.14)','#ef4444','خطأ صريح بالرصيد')+sw('rgba(255,149,0,0.12)','#d97706','رصيد مضخم');
+        el.addEventListener('click',e=>{ const b=e.target.closest('[data-urgl]'); if(b) expToggleUrg(b.dataset.urgl); });
     })();
     function parseExpiryDate(val){
         if(val===''||val==null) return null;
@@ -20656,7 +20794,7 @@ window.onload=async()=>{
     function expGetFiltered(opts){
         const skipUrg=!!(opts&&opts.skipUrg), skipType=!!(opts&&opts.skipType), skipBal=!!(opts&&opts.skipBal);
         let list=expState.data.slice();
-        if(!skipUrg  && expState.urgFilter!=='all')  list=list.filter(x=>expUrgency(x)===expState.urgFilter);
+        if(!skipUrg  && expState.urgFilters.size)    list=list.filter(x=>expState.urgFilters.has(expUrgency(x)));
         if(!skipType && expState.typeFilter!=='all') list=list.filter(x=>x._typeNorm===expState.typeFilter);
         if(expState.companyFilters.size)     list=list.filter(x=>expState.companyFilters.has(x.C));
         if(expState.statusFilters.size)      list=list.filter(x=>expState.statusFilters.has(x.Q));
@@ -20733,7 +20871,9 @@ window.onload=async()=>{
         const cnt=document.getElementById('expSelCount');
         if(!bar||!cnt) return;
         const n=expState.selected.size;
-        cnt.textContent=n;
+        // الطباعة/الـPDF تاخذ المحدد الظاهر بس — فالعداد يبيّن المخفي بالفلتر (Codex RES-2026-12-02 #2)
+        const vis=n?expGetFiltered({noSort:true}).filter(r=>expState.selected.has(r._rowId)).length:0;
+        cnt.textContent=vis<n?vis+' (+'+(n-vis)+' مخفي بالفلتر — ما ينطبع)':n;
         bar.classList.toggle('hidden',n===0);
         bar.classList.toggle('flex',n>0);
     }
@@ -20939,7 +21079,7 @@ window.onload=async()=>{
                 const m=expMonthsUntil(row._expDate);
                 if(isFinite(m)){
                     const abs=Math.abs(m);
-                    moStr=String(Math.round(abs))+(m<0?'X':'m');
+                    moStr=m<0?Math.ceil(abs)+'X':(abs<1?'&lt;1m':Math.round(abs)+'m');   // = الجدول (كان 0X/0m)
                 }
             } else if(row.D){ expStr=escapeHtml(String(row.D)); }
 
@@ -21106,6 +21246,155 @@ window.onload=async()=>{
         showToast('⬇ تم الحفظ في Downloads — افتح الملف لطباعة PDF');
     }
 
+    // PDF فعلي للمنتهية (2026-12-02) — مصطفى: «طباعة المحدد» على الموبايل تطلع صفحة وما تنشارك PDF.
+    // نفس صفوف/ألوان expBuildReportRows (ماكو حساب جديد) تنرسم على canvas صفحة صفحة ← jsPDF.
+    // صفحة canvas وحدة بالمرة (1485×1050 ≈ 1.6M px) حتى ما يعبر حد iOS.
+    async function expBuildPdfDoc(rows,label){
+        if(typeof window.jspdf==='undefined') throw new Error('jsPDF غير محمّل');
+        try{ if(document.fonts&&document.fonts.ready) await document.fonts.ready; }catch(_){}
+        const {jsPDF}=window.jspdf;
+        const {theadHtml,tbodyHtml,batchTypeLabel}=expBuildReportRows(rows);
+        const tpl=document.createElement('template');   // template = ما ينرسم ولا يحمّل شي
+        tpl.innerHTML='<table><thead>'+theadHtml+'</thead><tbody>'+tbodyHtml+'</tbody></table>';
+        const st=(el,re,d)=>{ const m=(el.getAttribute('style')||'').match(re); return m?m[1].trim():d; };
+        const cols=[...tpl.content.querySelectorAll('thead th')].map(th=>({
+            label:th.textContent.trim(), w:parseFloat(st(th,/width:\s*([\d.]+)%/,'5')), align:st(th,/text-align:\s*(\w+)/,'right')}));
+        const body=[...tpl.content.querySelectorAll('tbody tr')].map(tr=>({
+            bg:st(tr,/background:\s*([^;]+)/,'#ffffff'), stripe:st(tr,/border-right:\s*4px solid\s*([^;]+)/,'#94a3b8'),
+            cells:[...tr.children].map(td=>({t:td.textContent.replace(/\s+/g,' ').trim(), nowrap:/white-space:\s*nowrap/.test(td.getAttribute('style')||'')}))}));
+        const PX=5, PW=297, PH=210, W=PW*PX, H=PH*PX, M=7*PX;
+        const FS=18, LH=Math.round(FS*1.25), PAD=4, HDR=12*PX, FTR=7*PX, MAXL=30;   // 18px ≈ 10pt · 30 سطر × 22px ≈ 680px < مساحة الصفحة (~855px)
+        // Codex RES-2026-12-02 #1: لا نقص القيم — الخلية nowrap تصغّر خطها (لين 11px) قبل أي «…»، والنص الطويل يلف كامل (الكلمة الطويلة تنكسر)
+        const FONT='bold '+FS+'px "Segoe UI",Tahoma,"Geeza Pro",Arial,sans-serif';
+        const tw=W-2*M, totW=cols.reduce((s,c)=>s+c.w,0)||100;
+        cols.forEach(c=>{ c.px=tw*c.w/totW; });
+        // عمود # (2%) ضيق على رقم صف من 3 خانات — ناخذ له 9mm من أعرض عمود (اسم المادة)
+        { const num=cols.find(c=>c.label==='#'), wide=cols.reduce((a,b)=>b.px>a.px?b:a,cols[0]);
+          if(num&&wide&&num!==wide&&num.px<9*PX){ wide.px-=9*PX-num.px; num.px=9*PX; } }
+        const mctx=document.createElement('canvas').getContext('2d'); mctx.font=FONT;
+        const fit=(ctx,s,max)=>{ if(ctx.measureText(s).width<=max) return s; while(s.length>1&&ctx.measureText(s+'…').width>max) s=s.slice(0,-1); return s+'…'; };
+        const fsFor=(ctx,s,max)=>{   // أصغر حجم يخلي النص كامل بسطر واحد (للأرقام والتواريخ)
+            let f=FS; ctx.font=FONT;
+            while(f>11&&ctx.measureText(s).width>max){ f--; ctx.font=FONT.replace(FS+'px',f+'px'); }
+            ctx.font=FONT; return f;
+        };
+        const wrap=(ctx,s,max,nowrap)=>{
+            if(nowrap) return [s];   // الحجم ينحسب بـfsFor وقت الرسم
+            // كلمة أعرض من العمود (AMOXICILLIN/CLAVULANICACID) تنكسر حرف حرف بدل ما تنقص — Codex r2 #1
+            const words=[];
+            s.split(' ').forEach(w=>{
+                if(ctx.measureText(w).width<=max){ words.push(w); return; }
+                let part='';
+                for(const ch of w){ if(part&&ctx.measureText(part+ch).width>max){ words.push(part); part=ch; } else part+=ch; }
+                if(part) words.push(part);
+            });
+            const out=[]; let cur='';
+            words.forEach(w=>{ const t=cur?cur+' '+w:w; if(!cur||ctx.measureText(t).width<=max) cur=t; else { out.push(cur); cur=w; } });
+            if(cur) out.push(cur);
+            if(out.length>MAXL){ out.length=MAXL; out[MAXL-1]=fit(ctx,out[MAXL-1]+'…',max); }   // حد أمان بس: صف ما يعبر الصفحة
+            return out;
+        };
+        const headH=LH+2*PAD;
+        const gmIdx=cols.findIndex(c=>/باج/.test(c.label));   // PROJECT-BRIEF:133 — الباج فوق والتوتال تحت بخانة وحدة (Codex #3)
+        cols.forEach(c=>{ c.fs=fsFor(mctx,c.label,c.px-2*PAD); });
+        body.forEach(r=>{
+            r.fs=[];
+            r.lines=r.cells.map((c,i)=>{
+                const max=(cols[i]?cols[i].px:50)-2*PAD, s=c.t||'--';
+                if(i===gmIdx){ const parts=s.split(' / ').map(x=>x.trim()).filter(Boolean); r.fs[i]=Math.min(...parts.map(p=>fsFor(mctx,p,max))); return parts; }
+                if(c.nowrap){ r.fs[i]=fsFor(mctx,s,max); return [s]; }
+                return wrap(mctx,s,max,false);
+            });
+            r.h=Math.max(1,...r.lines.map(l=>l.length))*LH+2*PAD;
+        });
+        // ترقيم الصفحات قبل الرسم حتى نعرف المجموع
+        const avail=H-M-HDR-headH-FTR-M, pages=[]; let pg=[], used=0;
+        body.forEach(r=>{ if(pg.length&&used+r.h>avail){ pages.push(pg); pg=[]; used=0; } pg.push(r); used+=r.h; });
+        if(pg.length) pages.push(pg);
+        const d=new Date(), dateStr=d.toLocaleDateString('en-GB');
+        const pdf=new jsPDF({orientation:'l',unit:'mm',format:'a4'});
+        const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+        const ctx=cv.getContext('2d');
+        const cellText=(lines,c,x,y,h,color,fs)=>{
+            if(fs&&fs!==FS) ctx.font=FONT.replace(FS+'px',fs+'px');
+            ctx.fillStyle=color; ctx.textAlign=c.align==='center'?'center':c.align==='left'?'left':'right';
+            const tx=c.align==='center'?x+c.px/2:c.align==='left'?x+PAD:x+c.px-PAD;
+            const y0=y+(h-lines.length*LH)/2+LH/2;
+            lines.forEach((l,li)=>ctx.fillText(fit(ctx,l,c.px-2*PAD),tx,y0+li*LH));   // fit = آخر حل بس إذا حتى 11px ما كفى
+            ctx.font=FONT;
+        };
+        pages.forEach((prow,pi)=>{
+            ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H);
+            ctx.font=FONT; ctx.direction='rtl'; ctx.textBaseline='middle'; ctx.lineWidth=1;
+            // Header: Mansoor Pharmacy Report + التاريخ + رقم الصفحة
+            ctx.fillStyle='#1e293b'; ctx.fillRect(M,M,tw,HDR-2*PX);
+            ctx.fillStyle='#fff'; ctx.textAlign='left'; ctx.direction='ltr';
+            ctx.fillText('Mansoor Pharmacy Report — Expiry Materials',M+3*PX,M+(HDR-2*PX)/2);
+            ctx.textAlign='right';
+            ctx.fillText('Types: '+batchTypeLabel+'  |  Rows: '+rows.length+'  |  '+dateStr+'  |  Page '+(pi+1)+'/'+pages.length,M+tw-3*PX,M+(HDR-2*PX)/2);
+            ctx.direction='rtl';
+            // صف العناوين (RTL: أول عمود يمين)
+            let y=M+HDR, x=M+tw;
+            cols.forEach(c=>{ x-=c.px; ctx.fillStyle='#1e293b'; ctx.fillRect(x,y,c.px,headH); ctx.strokeStyle='#334155'; ctx.strokeRect(x,y,c.px,headH);
+                cellText([c.label],c,x,y,headH,'#f1f5f9',c.fs); });
+            y+=headH;
+            prow.forEach(r=>{
+                ctx.fillStyle=r.bg; ctx.fillRect(M,y,tw,r.h);
+                x=M+tw;
+                cols.forEach((c,ci)=>{ x-=c.px; ctx.strokeStyle='#9ca3af'; ctx.strokeRect(x,y,c.px,r.h); cellText(r.lines[ci]||['--'],c,x,y,r.h,'#111',r.fs[ci]); });
+                ctx.fillStyle=r.stripe; ctx.fillRect(M+tw-4,y,4,r.h);
+                y+=r.h;
+            });
+            // Footer: اسم الصيدلية + ترقيم
+            ctx.fillStyle='#64748b'; ctx.textAlign='right';
+            ctx.fillText('مذخر أدوية المنصور',M+tw,H-M-FTR/2);
+            ctx.textAlign='left'; ctx.direction='ltr';
+            ctx.fillText((pi+1)+' / '+pages.length,M,H-M-FTR/2);
+            if(pi>0) pdf.addPage('a4','l');
+            pdf.addImage(cv.toDataURL('image/jpeg',0.9),'JPEG',0,0,PW,PH,undefined,'FAST');
+        });
+        cv.width=0; cv.height=0;
+        const ymd=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+        return {pdf, filename:'Expiry_Report_'+ymd+(label&&label!=='All'?'_'+label:'')+'.pdf'};
+    }
+    // يجهّز الـPDF أول، وبعدين زر «مشاركة» يستدعي navigator.share بضغطة جديدة —
+    // حتى ما تضيع user activation بسبب وقت التجهيز (iOS يرفض share بعد await طويل).
+    async function expPdfShare(rows,label){
+        if(!rows||!rows.length){ showToast('ماكو صفوف للـPDF'); return; }
+        showToast('⏳ جاري تجهيز PDF...',true);
+        let pdf,filename;
+        try{ ({pdf,filename}=await expBuildPdfDoc(rows,label)); }
+        catch(e){ alert('❌ فشل بناء PDF: '+e.message); return; }
+        const blob=pdf.output('blob');
+        const file=new File([blob],filename,{type:'application/pdf'});
+        const url=URL.createObjectURL(blob);
+        const overlay=document.createElement('div');
+        overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:200;display:flex;align-items:center;justify-content:center;padding:16px';
+        const box=document.createElement('div');
+        box.style.cssText='background:#fff;border-radius:16px;padding:20px;max-width:340px;width:100%;text-align:center';
+        const close=()=>{ if(overlay.parentNode) document.body.removeChild(overlay); setTimeout(()=>URL.revokeObjectURL(url),1000); };
+        const title=document.createElement('div');
+        title.style.cssText='font-weight:900;margin-bottom:14px';
+        title.textContent='📄 PDF جاهز — '+rows.length+' صف';
+        box.appendChild(title);
+        if(navigator.canShare&&navigator.canShare({files:[file]})){
+            const sh=document.createElement('button');
+            sh.className='ios-btn bg-[#007AFF] text-white w-full text-sm font-bold'; sh.style.cssText='display:block;padding:12px;margin-bottom:10px';
+            sh.textContent='📤 مشاركة PDF';
+            sh.onclick=()=>{ navigator.share({files:[file],title:filename}).then(close).catch(()=>{}); };
+            box.appendChild(sh);
+        }
+        const dl=document.createElement('a');
+        dl.href=url; dl.download=filename; dl.className='ios-btn bg-[#FF9500] text-white w-full text-sm font-bold';
+        dl.style.cssText='display:block;padding:12px;margin-bottom:10px'; dl.textContent='⬇️ تنزيل '+filename;
+        dl.onclick=()=>setTimeout(close,400);
+        const cb=document.createElement('button');
+        cb.className='ios-btn bg-gray-200 w-full text-sm'; cb.textContent='إغلاق'; cb.onclick=close;
+        box.appendChild(dl); box.appendChild(cb); overlay.appendChild(box);
+        overlay.addEventListener('click',e=>{ if(e.target===overlay) close(); });
+        document.body.appendChild(overlay);
+    }
+
 
     // --- Event Wiring ---
     document.querySelectorAll('.exp-sort-th[data-sc]').forEach(th=>{
@@ -21135,12 +21424,7 @@ window.onload=async()=>{
     document.getElementById('expPrintAllBtn').onclick=()=>expPrint(expGetFiltered());
     document.getElementById('expDownloadAllBtn').onclick=()=>expDownload(expGetFiltered(),'All');
     document.querySelectorAll('#expStatCards .stat-card').forEach(card=>{
-        card.addEventListener('click',()=>{
-            document.querySelectorAll('#expStatCards .stat-card').forEach(c=>c.classList.remove('active'));
-            card.classList.add('active');
-            expState.urgFilter=card.dataset.ef;
-            renderExpiry();
-        });
+        card.addEventListener('click',()=>expToggleUrg(card.dataset.ef));
     });
     document.querySelectorAll('[data-ntf]').forEach(chip=>{
         chip.addEventListener('click',()=>{
@@ -21165,6 +21449,10 @@ window.onload=async()=>{
         const selRows=expGetFiltered().filter(r=>expState.selected.has(r._rowId));
         expDownload(selRows,'Selected');
     };
+    document.getElementById('expPdfSelBtn').onclick=()=>{
+        expPdfShare(expGetFiltered().filter(r=>expState.selected.has(r._rowId)),'Selected');
+    };
+    document.getElementById('expPdfAllBtn').onclick=()=>expPdfShare(expGetFiltered(),'All');
     document.getElementById('expClearSelBtn').onclick=()=>{
         expState.selected.clear();
         const list=expGetFiltered();
@@ -21179,7 +21467,8 @@ window.onload=async()=>{
                 const aoa=qsReadAoaRaw(wb, sname);
                 const headers=(aoa[0]||[]).map(h=>String(h||''));
                 const rows=aoa.slice(1).filter(r=>Array.isArray(r)&&r.some(c=>c!==''&&c!=null));
-                await excelDbPut('Expiry Material',{sheetName:'Expiry Material',headers,rows,rowCount:rows.length,importedAt:new Date().toISOString()});
+                const sanity=await syncCheckPrev('Expiry Material', headers, rows.length);
+                await excelDbPut('Expiry Material',{sheetName:'Expiry Material',headers,rows,rowCount:rows.length,importedAt:new Date().toISOString(),srcFile:window.__srcFile||null,sanity});
                 expState.selected.clear();
                 await renderExpiry();
                 await qsShowStamp('qsExpStamp','Expiry Material');
@@ -21252,7 +21541,7 @@ window.onload=async()=>{
 
     window.clearExpiryFilters=function(){
         document.getElementById('expSearch').value='';
-        expState.search=''; expState.urgFilter='all'; expState.typeFilter='all';
+        expState.search=''; expState.urgFilters.clear(); expState.typeFilter='all';
         expState.hidesSafe=false; expState.fakeBal=false; expState.sellFirstFilter=false;
         if(document.getElementById('expHideSafe')) document.getElementById('expHideSafe').checked=false;
         if(document.getElementById('expFakeBalFilter')) document.getElementById('expFakeBalFilter').checked=false;
@@ -21260,7 +21549,7 @@ window.onload=async()=>{
         // إزالة كل ms فلاتر
         msClearAll();
         // إعادة stat cards
-        document.querySelectorAll('#expStatCards .stat-card').forEach(c=>c.classList.toggle('active',c.dataset.ef==='all'));
+        expSyncUrgUI();
         // إعادة ntf chips
         document.querySelectorAll('[data-ntf]').forEach(c=>c.classList.toggle('on',c.dataset.ntf==='all'));
         // إعادة balf chips
@@ -22204,7 +22493,7 @@ document.addEventListener('DOMContentLoaded', function(){
         for(const rec of cands){
             const p=mvParse(rec);
             if(p.err){ st.err=p.err; continue; }
-            st.rows=p.rows; st.importedAt=rec.importedAt||''; st.err='';
+            st.rows=p.rows; st.importedAt=rec.importedAt||''; st.err=''; st.srcFile=rec.srcFile||null; st.sanity=rec.sanity||null;   // syncStampText
             break;
         }
         st.counts={}; MV_CATS.forEach(([k])=>st.counts[k]=0);
@@ -22318,7 +22607,7 @@ document.addEventListener('DOMContentLoaded', function(){
     async function mvRender(){
         if(!(await mvLoad())) return; // تحميل أحدث شغّال — هو اللي يرسم
         const stamp=$('mvStamp');
-        if(stamp) stamp.textContent = st.importedAt ? ('آخر مزامنة: '+fmtStamp(st.importedAt)) : 'لم تتم المزامنة بعد';
+        if(stamp){ const t=syncStampText(st); stamp.textContent=t.txt; stamp.style.color=t.color; }
         if(!st.rows){
             $('mvEmptyState').style.display='block'; $('mvMain').style.display='none';
             if(st.err) $('mvEmptyMsg').textContent='❌ '+st.err+' — سوّ مزامنة سريعة من جديد';
@@ -22617,7 +22906,7 @@ document.addEventListener('DOMContentLoaded', function(){
             if(!(gap<=15*60000)){ st.err=S_MAIN+' و'+S_LOG+' مو من نفس المزامنة — زامن الاثنين سوية'; continue; }
             const p=npParse(m,l);
             if(p.err){ st.err=p.err; continue; }
-            st.rows=p.rows; st.log=p.log; st.linked=p.linked; st.importedAt=m.importedAt||''; st.err='';
+            st.rows=p.rows; st.log=p.log; st.linked=p.linked; st.importedAt=m.importedAt||''; st.err=''; st.srcFile=m.srcFile||null; st.sanity=m.sanity||null;   // syncStampText
             break;
         }
         return true;
@@ -22713,7 +23002,7 @@ document.addEventListener('DOMContentLoaded', function(){
     async function npRender(){
         if(!(await npLoad())) return;
         const stamp=$('npStamp');
-        if(stamp) stamp.textContent = st.importedAt ? ('آخر مزامنة: '+fmtStamp(st.importedAt)) : 'لم تتم المزامنة بعد';
+        if(stamp){ const t=syncStampText(st); stamp.textContent=t.txt; stamp.style.color=t.color; }
         if(!st.rows){
             $('npEmptyState').style.display='block'; $('npMain').style.display='none';
             if(st.err) $('npEmptyMsg').textContent='❌ '+st.err+' — سوّ مزامنة سريعة من جديد';
@@ -23783,7 +24072,7 @@ function oloPickParts(own, same, isActive, linked, nActive){
         for(const rec of newest([all[K3], all['Sheet3']])){
             const p=parse3(rec);
             if(p.err){ st.err=p.err; continue; }
-            st.rows=p.rows; st.importedAt=rec.importedAt||''; st.err=''; st.s3At=rec.srcAt||'';
+            st.rows=p.rows; st.importedAt=rec.importedAt||''; st.err=''; st.srcFile=rec.srcFile||null; st.sanity=rec.sanity||null; st.s3At=rec.srcAt||'';   // srcFile/sanity → syncStampText
             break;
         }
         let vm=null;
@@ -24435,7 +24724,7 @@ function oloPickParts(own, same, isActive, linked, nActive){
         if(!el('Main')) return;
         el('EmptyState').style.display=has ? 'none' : '';
         el('Main').style.display=has ? '' : 'none';
-        el('Stamp').textContent=st.importedAt ? 'آخر مزامنة: '+fmtStamp(st.importedAt) : 'لم تتم المزامنة بعد';
+        { const t=syncStampText(st); el('Stamp').textContent=t.txt; el('Stamp').style.color=t.color; }
         if(!has){ el('EmptyMsg').innerHTML=st.err ? esc(st.err) : 'اضغط «⚡ مزامنة» واختار ملف <code>memeq - Copy.xlsm</code>'; return; }
         const f=V.filters, rows=view(V);
         saveFilters(V);
@@ -25805,6 +26094,7 @@ function tfxSimplePass(c, s){
                 <button id="expImportBtn"   class="ios-btn bg-[#34C759] text-white px-3 py-2 text-xs" title="اختر ملف Excel — يدوّر عن شيت الإكسباير تلقائياً ويستبدل بياناته"><i class="fas fa-bolt ml-1"></i>⚡ مزامنة سريعة</button>
                 <button id="expRefreshBtn"  class="ios-btn bg-[#007AFF] text-white px-3 py-2 text-xs"><i class="fas fa-sync ml-1"></i>تحديث</button>
                 <button id="expPrintAllBtn" class="ios-btn bg-[#AF52DE] text-white px-3 py-2 text-xs" title="تحميل الكل PDF → Downloads"><i class="fas fa-file-pdf ml-1"></i>⬇ PDF الكل</button>
+                <button id="expPdfAllBtn" class="ios-btn bg-[#007AFF] text-white px-3 py-2 text-xs" title="PDF للظاهر بعد الفلترة — مشاركة أو تنزيل"><i class="fas fa-share-alt ml-1"></i>PDF مشاركة</button>
                 <button id="expDownloadAllBtn" class="ios-btn bg-[#FF9500] text-white px-3 py-2 text-xs" title="حفظ مباشر في Downloads"><i class="fas fa-download ml-1"></i>حفظ Downloads</button>
                 <span id="qsExpStatus" class="text-[10px] text-gray-400"></span>
                 <span id="qsExpStamp" class="text-[10px] text-gray-400">لم تتم المزامنة بعد</span>
@@ -25906,6 +26196,7 @@ function tfxSimplePass(c, s){
             <div id="expSelBar" class="hidden items-center gap-3 mb-2 px-3 py-2 rounded-xl" style="background:rgba(0,122,255,0.07);border:1px solid rgba(0,122,255,0.22)">
                 <span class="text-sm font-bold" style="color:#007AFF">☑ <span id="expSelCount">0</span> صف محدد</span>
                 <button id="expPrintSelBtn" class="ios-btn bg-[#AF52DE] text-white px-3 py-1.5 text-xs"><i class="fas fa-print ml-1"></i>طباعة المحدد</button>
+                <button id="expPdfSelBtn" class="ios-btn bg-[#007AFF] text-white px-3 py-1.5 text-xs" title="PDF للمحدد — مشاركة أو تنزيل"><i class="fas fa-share-alt ml-1"></i>PDF المحدد</button>
                 <button id="expDownloadSelBtn" class="ios-btn bg-[#FF9500] text-white px-3 py-1.5 text-xs"><i class="fas fa-download ml-1"></i>⬇ Downloads</button>
                 <button id="expClearSelBtn" class="ios-btn bg-gray-200 px-3 py-1.5 text-xs text-gray-700"><i class="fas fa-times ml-1"></i>إلغاء التحديد</button>
             </div>
@@ -26429,7 +26720,7 @@ function tfxSimplePass(c, s){
                                         <th class="p-2 text-center">الرصيد</th>
                                         <th class="p-2 text-center">الصرف الشهري</th>
                                         <th class="p-2 text-center" title="الرصيد ÷ الصرف اليومي — 🔥 = وصل وخلص (≤10 أيام)">يكفي (يوم)</th>
-                                        <th class="p-2 text-center" title="كمية التصبيرة للمواد الخالصة: الصرف اليومي × 60 يوم (135 مع @) − الرصيد — قابلة للتعديل، والأزرق = معدَّلة يدوياً">الكمية المطلوبة</th>
+                                        <th class="p-2 text-center" title="كمية التصبيرة للمواد الخالصة: الصرف اليومي × هدف الأيام من «سياسة التغطية والهدف» بتبويب المكاتب (مفحوص @ / غير مفحوص) − الرصيد — قابلة للتعديل، والأزرق = معدَّلة يدوياً">الكمية المطلوبة</th>
                                         <th class="p-2 text-right" title="نفس المادة موجودة بمكاتب ثانية بمتابعة الوصول — أخضر = وصلت منه، رمادي = ما وصلت">مكاتب أخرى</th>
                                         <th class="p-2 text-center dt-th" data-col="itemStatus"><span class="dt-th-sort" style="cursor:pointer" title="ترتيب">حالة المادة <i class="fas fa-sort" style="font-size:9px"></i></span> <span class="dt-th-filter" style="cursor:pointer" title="فلتر"><i class="fas fa-filter" style="font-size:9px"></i></span></th>
                                         <th class="p-2 text-center dt-th" data-col="dispense"><span class="dt-th-sort" style="cursor:pointer" title="ترتيب">Dispense <i class="fas fa-sort" style="font-size:9px"></i></span> <span class="dt-th-filter" style="cursor:pointer" title="فلتر"><i class="fas fa-filter" style="font-size:9px"></i></span></th>
