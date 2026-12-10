@@ -644,6 +644,7 @@
     <button class="segmented-btn" data-tab="mercatoMansoor">🏪 بونص مركاتو منصور</button>
     <div class="side-nav-group" data-short="المخزون" data-icon="fa-boxes-stacked">المخزون والحصص</div>
     <button class="segmented-btn" data-tab="movement">📋 الحركة والأرصدة</button>
+    <button class="segmented-btn" data-tab="odooDormant">💤 المواد النايمة (Odoo)</button>
     <button class="segmented-btn" data-tab="expiry">⏳ المنتهية</button>
     <button class="segmented-btn" data-tab="quota">📦 قطع العروض والكوتات</button>
     <button class="segmented-btn" data-tab="quotaShare">🔐 الحصص</button>
@@ -3631,6 +3632,247 @@ function covBadge(o){
     if(covIsFake(o)) h+=` <span class="cov-badge" style="background:#fee2e2;color:#b91c1c" title="${escapeHtml(o.cv.type)} — رقمها مصحَّح بالإكسل، ومقفول إلا إذا مأشّر «الهدف يشمل الفيك»">FAKE</span>`;
     return h;
 }
+// ---- 💤 تبويب «المواد النايمة» من Odoo (2026-12-08) — قراءة بس، بالذاكرة، ولا مفتاح ph_* ولا localStorage ----
+// المصدر: /bridge/odoo باللوحة (نفس رمز «ربط المنصور») = آخر سحب Odoo اليومي 05:47. اللوحة مطفية = رسالة بس، بلا خطأ.
+// ثلاث قوائم: 💤 نايمة (رصيد ≥5، انباعت خلال 6 أشهر بس واكفة ≥3) · 🪦 ضايعة/وهمية (رصيد 1–4، أو بلا بيع 6+ أشهر — مصطفى 2026-12-09)
+// · ⛔ خسارة (آخر كلفة شراء ≥ سعر البيع). مصطفى 2026-12-08: تبويب منفصل، مو علامات بالطلبيات.
+window.odState={data:null, err:'', kind:'dormant', q:'', busy:false, at:0, f:{}, sort:{}};
+window.odLoad=async function(){
+    const s=window.odState;
+    if(s.busy) return;
+    s.busy=true; s.err=''; window.odDraw();
+    try{
+        const cfg=await linkedXlGet('panel');
+        if(!cfg || !cfg.token){ s.err='unpaired'; return; }
+        const r=await fetch(cfg.url+'/bridge/odoo',{headers:{'X-Bridge-Token':cfg.token,'X-Bridge-Client':PANEL_CID},cache:'no-store'});
+        if(!r.ok){ s.err=r.status===401 ? 'unpaired' : 'HTTP '+r.status; return; }
+        s.data=await r.json(); s.at=Date.now();
+        // الصرف الشهري من الإكسل = نفس رقم «الحركة والأرصدة» (Sheet3) — يتحمّل مرة إذا مو محمّل (قراءة بس)
+        await window.odEnsureMv();
+    }catch(e){ s.err='off'; }
+    finally{ s.busy=false; window.odDraw(); }
+};
+window.odEnsureMv=async function(){   // Sheet3 محمّل ونسخته = نسخة المخزن الحالية، وإلا يعيد التحميل (Codex fields #1)
+    const m=window.__mvState;
+    if(window.mvRender && (!m || !m.loaded || m.ver!==(window.__excelStoreVer||0))){ try{ await window.mvRender(); }catch(_){} }
+};
+window.odXlMap=function(){   // _matNorm(اسم Sheet3) → الصرف الشهري (إكسل)، يتحدّث إذا المزامنة غيّرت الصفوف
+    const s=window.odState, r=window.__mvState && window.__mvState.rows;
+    if(!r) return new Map();
+    if(s._xlRows!==r){ s._xlRows=r; s._xl=new Map(r.map(x=>[_matNorm(x.name), x.monthly])); }
+    return s._xl;
+};
+window.odRender=function(){   // فتح التبويب: يجيب من اللوحة إذا ماكو بيانات أو صار إلها 10 دقايق
+    const s=window.odState;
+    if(!s.data || Date.now()-s.at>10*60*1000) window.odLoad(); else window.odEnsureMv().then(()=>window.odDraw());
+};
+window.odDraw=function(){
+    const s=window.odState, head=document.getElementById('odHead'), chips=document.getElementById('odChips'), box=document.getElementById('odBody');
+    if(!head || !chips || !box) return;
+    const e=escapeHtml, n=x=>x==null ? '—' : Number(x).toLocaleString('en-US',{maximumFractionDigits:0});
+    const day=iso=>{ const d=new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('en-GB',{timeZone:'Asia/Baghdad',dateStyle:'short',timeStyle:'short'}); };
+    const d=s.data;
+    s.view=null;   // PDF ياخذ بس القائمة المرسومة هسه — قائمة بلا بيانات ما تصدّر اللي قبلها (Codex fields #2)
+    // الخطأ يطلع حتى لو أكو بيانات قديمة (Codex tab #2): البيانات تبقى ظاهرة بس ويه تنبيه + زر الربط إذا 401
+    const pairBtn='<button type="button" class="ios-btn text-white px-3 py-2 text-xs font-bold" style="background:#0f766e" onclick="panelBridgePair().then(()=>window.odLoad())">🔗 اربط باللوحة</button>';
+    const errMsg=s.err==='unpaired' ? '🔗 التطبيق مو مربوط بلوحة التحكم — باللوحة اطلع رمز «ربط المنصور» ودوس الزر'
+        : s.err ? '🔌 لوحة التحكم ما ترد — شغّلها (launch_panel.bat) ودوس «🔄 حدّث»' : '';
+    if(!d || d.state!=='ok'){
+        chips.innerHTML=''; box.innerHTML='';
+        if(s.busy){ head.textContent='⏳ دا أجيب من لوحة التحكم…'; return; }
+        head.textContent=errMsg || 'ماكو سحب Odoo بعد — ينسحب تلقائياً كل يوم 05:47.';
+        if(s.err==='unpaired') box.innerHTML=pairBtn;
+        return;
+    }
+    const K={dormant:['💤 نايمة','#92400e','#fef3c7','رصيد 5 أو أكثر، انباعت خلال آخر 6 أشهر بس واكفة 3 أشهر مكتملة أو أكثر ولا هالشهر — تصرّفها (عرض، بونص، إرجاع)'],
+             phantom:['🪦 ضايعة/وهمية','#6b21a8','#f3e8ff','ما انباعت 6 أشهر أو أكثر (أو أبد)، أو رصيد 1–4 بلا حركة — غالباً مو موجودة فعلاً أو منتهية. تأكد بالجرد (الإكسباير مو شرط)'],
+             loss:['⛔ خسارة','#b91c1c','#fee2e2','آخر كلفة شراء (البونص محسوب) أعلى أو تساوي سعر البيع الحالي — صلّح السعر أو فاوض المجهّز'],
+             profit:['💰 الربح الفعلي','#166534','#dcfce7','آخر 6 أشهر: مبيعاتنا الفعلية (فواتير البيع) − كلفة الشراء بعد البونص. البونص الطالع للصيدليات من بونص المجهّز (كاتيكوري بونص/نيو) ما ينحسب كلفة، والزايد عليه ينحسب. المرتجعات مو مطروحة']};
+    const has=k=>!!(d[k] && Array.isArray(d[k].rows));   // ملف ناقص ≠ صفر (Codex tab #3)
+    const rows=k=>has(k) ? d[k].rows : [], val=k=>rows(k).reduce((a,x)=>a+(x.value||0),0);
+    const src=d.dormant || d.loss || {};
+    head.textContent=(errMsg ? '⚠️ '+errMsg+' — الظاهر من آخر تحميل · ' : '')+`آخر سحب Odoo: ${day(src.pulled_at)} · `
+        +(has('dormant') ? `💤 ${n(rows('dormant').length)} مادة نايمة بقيمة ${n(val('dormant'))} د.ع (بسعر البيع)` : '💤 ملف النايمة مو موجود باللوحة');
+    chips.innerHTML=(s.err==='unpaired' ? pairBtn : '')+Object.keys(K).map(k=>`<button type="button" data-odk="${k}" class="ios-btn text-xs px-3 py-2 font-bold" style="background:${s.kind===k?K[k][1]:K[k][2]};color:${s.kind===k?'#fff':K[k][1]}" title="${e(K[k][3])}">${K[k][0]} ${has(k) ? n(rows(k).length) : '—'}</button>`).join('')
+        +`<span class="text-xs text-gray-500 self-center">${e(K[s.kind][3])}</span>`;
+    if(!has(s.kind)){ box.innerHTML='<div class="text-center py-10 text-gray-400">⚠️ بيانات هالقائمة مو موجودة باللوحة — تنسحب تلقائياً 05:47 (لو بالترمنال: py -3 tools/odoo_pull.py '+(s.kind==='loss'||s.kind==='profit'?'prices':'demand')+')</div>'; return; }
+    // فلاتر وترتيب (مصطفى 2026-12-09: «ماكو فلاتر وماكو سورت»): الشركة/المجهّز · أشهر بلا بيع · أقل قيمة،
+    // والضغط على عنوان العمود يرتّب (مرة ثانية يقلب). لكل قائمة فلاترها وترتيبها، بالذاكرة بس.
+    const lossK=s.kind==='loss', profK=s.kind==='profit', dormK=!lossK && !profK, f=s.f[s.kind]||(s.f[s.kind]={}), grpKey=dormK ? 'company' : 'vendor';
+    const months=(d.dormant && d.dormant.months) || 7, q=s.q.trim().toLowerCase(), xl=window.odXlMap();
+    // اليوم بتوقيت بغداد · «أشهر بلا بيع» من كل التاريخ (مصطفى 2026-12-10: «اكتب 16 شهر»): نفس تعريف odoo_demand.py:115 =
+    // أشهر تقويمية مكتملة بين شهر آخر بيع والشهر الحالي (Codex plan #2) · ولا بيعة = ∞ · ملف قديم بلا last_sale ← idle النافذة
+    const bgd=ms=>new Date(ms).toLocaleDateString('en-CA',{timeZone:'Asia/Baghdad'}), tdB=bgd(Date.now()), soonB=bgd(Date.now()+180*864e5);
+    const mi=v=>+v.slice(0,4)*12+ +v.slice(5,7);
+    // مصطفى 2026-12-09: الصرف الشهري (Odoo + إكسل جنب بعض) · يمشي = الرصيد ÷ صرف Odoo بالأشهر · أقرب إكسباير من الدفعات
+    const base=!dormK ? rows(s.kind) : rows(s.kind).map(x=>({...x, mxl: x.name!=null && xl.has(_matNorm(x.name)) ? xl.get(_matNorm(x.name)) : null,
+        cover: x.monthly>0 ? x.stock/x.monthly : x.monthly===0 ? Infinity : null,   // ∞ = صرف صفر معلوم · — = صرف مو معروف (Codex fields #3)
+        idleA: !('last_sale' in x) ? x.idle : x.last_sale ? Math.max(0, mi(tdB)-1-mi(x.last_sale)) : Infinity}));
+    // 🔢 فلتر لكل عمود (مصطفى 2026-12-10): f.r={عمود:{a:من/يحتوي, b:إلى}} بالذاكرة بس · المقارنة على القيمة الخام مو المعروضة
+    const TY={stock:'n',value:'n',monthly:'n',mxl:'n',cover:'n',exp_qty:'n',exp_6m:'n',idleA:'n',sale:'n',net_cost:'n',paid_price:'n',margin_pct:'n',
+        sold_qty:'n',bonus_out:'n',revenue:'n',avg_sale:'n',cost:'n',profit:'n',bonus_in_ratio:'%',exp_date:'d',last_sale:'d',last_buy:'d',date:'d'};
+    const R=f.r||{}, has1=v=>v!=null && String(v).trim()!=='', num=v=>+String(v).replace(/,/g,'');
+    const rAct=Object.keys(R).filter(k=>R[k] && (has1(R[k].a) || has1(R[k].b)));
+    const rOk=x=>rAct.every(k=>{ const t=TY[k]||'t', a=R[k].a, b=R[k].b; let v=x[k];
+        if(t==='t') return String(v||'').toLowerCase().includes(String(a||'').trim().toLowerCase());
+        if(v==null || v==='') return false;   // «—» تنشال إذا العمود عليه فلتر
+        if(t==='d'){ v=String(v).slice(0,10); return (!has1(a) || v>=a) && (!has1(b) || v<=b); }
+        v=t==='%' ? Math.round(v*1e6)/1e4 : Number(v);   // 0.14×100 = 14.000000000000002 (Codex diff #1)
+        if(isNaN(v)) return false;   // البونص مخزون نسبة 0.2 ← ينكتب 20 (Codex plan #1) · ∞ تعبر «من» وتفشل «إلى»
+        return (!has1(a) || v>=num(a)) && (!has1(b) || v<=num(b)); });
+    const fOn=Object.keys(f).some(k=>k==='r' ? rAct.length>0 : !!f[k]);
+    // فلاتر بالأسماء (كارتات): الشركة/المجهّز · المكتب = اللي اشترينا منه آخر مرة (مصطفى 2026-12-09: «افصل المكتب وفلاتره»؛
+    // المكتب = الجهة اللي نشتري منها، مو الصيدلية اللي نبيعها — عمود الصيدلية انشال بطلبه)
+    const GK=!dormK ? [['grp',grpKey,'المجهّز']] : [['grp','company','الشركة'],['ven','last_buy_from','المكتب']];
+    const cnts={}; GK.forEach(([fk,col])=>{ const c=cnts[fk]={}; base.forEach(x=>{ const g=x[col]||'—'; c[g]=(c[g]||0)+1; });
+        if(f[fk] && !c[f[fk]]) delete f[fk]; });   // قيمة اختفت بعد «حدّث» ← لا يبقى فلتر مخفي يفرّغ القائمة (Codex filters #1)
+    const all=base.filter(x=>(!q || [x.product,x.vendor,x.company,x.last_buy_from].some(v=>String(v||'').toLowerCase().includes(q)))
+        && GK.every(([fk,col])=>!f[fk] || (x[col]||'—')===f[fk])
+        && (!dormK || !f.idle || (f.idle==='never' ? ('last_sale' in x ? x.idleA===Infinity : !x.last_month) : (x.idleA||0)>=+f.idle))
+        && (!dormK || !f.ex || (!!x.exp_date && (f.ex==='exp' ? x.exp_date.slice(0,10)<tdB : f.ex==='ok' ? x.exp_date.slice(0,10)>=tdB : x.exp_date.slice(0,10)<=soonB)))
+        && rOk(x)
+        && (!dormK || !f.minv || (x.value||0)>=+f.minv)
+        // 💰 الربح الفعلي (مصطفى 2026-12-10): بونص الشراء نعم/لا · الهامش خسارة / أقل من 5% / 5% فأكثر
+        && (!profK || !f.bon || (f.bon==='yes')===!!x.has_bonus)
+        && (!profK || !f.pm || (f.pm==='loss' ? x.profit<0 : f.pm==='low' ? x.profit>=0 && (x.margin_pct??0)<5 : (x.margin_pct??0)>=5)));
+    const so=s.sort[s.kind]||(s.sort[s.kind]=lossK ? {k:'margin_pct',dir:1} : profK ? {k:'profit',dir:-1} : {k:'value',dir:-1});
+    all.sort((a,b)=>{ const A=a[so.k], B=b[so.k];
+        if(A==null || A==='') return (B==null || B==='') ? 0 : 1;
+        if(B==null || B==='') return -1;
+        return (typeof A==='number' && typeof B==='number' ? A-B : String(A).localeCompare(String(B),'ar'))*so.dir; });
+    // الفلاتر كارتات تنضغط (مصطفى 2026-12-09) بدل القوائم: المختار يتلوّن، ضغطه مرة ثانية يرجّع «الكل».
+    // كل فلتر أسماء: أكثر 8 + «المزيد ▾» (والمختار يبقى ظاهر حتى لو مو من الثمانية).
+    const card=(key,v,l)=>{ const on=String(f[key]||'')===String(v);
+        return `<button type="button" data-odf="${key}" data-odv="${e(v)}" class="ios-btn px-2 py-1 font-bold" style="border:1px solid ${on?'#0f766e':'#d1d5db'};background:${on?'#0f766e':'#fff'};color:${on?'#fff':'#374151'}">${e(l)}</button>`; };
+    const row=(lbl,inner)=>`<div class="flex flex-wrap gap-1 items-center"><span class="text-gray-500 font-bold" style="min-width:6.5em">${lbl}</span>${inner}</div>`;
+    const TOP=8, more=s.more||(s.more={});
+    let h='<div class="flex flex-col gap-1 mb-2 text-xs">';
+    if(profK) h+=row('بونص الشراء', card('bon','','الكل')+card('bon','yes','بيها بونص')+card('bon','no','بلا بونص'))
+        +row('الهامش', card('pm','','الكل')+card('pm','loss','خسارة')+card('pm','low','أقل من 5%')+card('pm','ok','5% فأكثر'));
+    if(dormK) h+=row('أشهر بلا بيع', card('idle','','الكل')+card('idle','4','4+')+card('idle','6','6+')+card('idle','12','12+')+card('idle','never','ولا بيعة'))
+        +row('الإكسباير', card('ex','','الكل')+card('ex','exp','مكسبر')+card('ex','ok','غير مكسبر')+card('ex','s6','ينتهي ≤6 أشهر (ويه المكسبر)'))
+        +row('أقل قيمة', card('minv','','الكل')+card('minv','100000','100 ألف')+card('minv','500000','500 ألف')+card('minv','1000000','مليون'));
+    GK.forEach(([fk,,lbl])=>{ const c=cnts[fk], gs=Object.keys(c).sort((a,b)=>c[b]-c[a] || a.localeCompare(b));
+        const show=more[fk] ? gs : gs.slice(0,TOP).concat(f[fk] && gs.indexOf(f[fk])>=TOP ? [f[fk]] : []);
+        h+=row(lbl, card(fk,'','الكل ('+n(gs.length)+')')+show.map(g=>card(fk,g,g+' '+c[g])).join('')
+            +(gs.length>TOP ? `<button type="button" data-odmore="${fk}" class="ios-btn px-2 py-1 text-gray-600" style="border:1px dashed #9ca3af;background:#f9fafb">${more[fk]?'أقل ▴':'المزيد ('+n(gs.length-TOP)+') ▾'}</button>` : '')); });
+    const COLS=lossK ? [['product','المادة'],['sale','سعر البيع'],['net_cost','آخر كلفة'],['paid_price','بلا بونص'],['margin_pct','الهامش'],['vendor','المجهّز'],['date','آخر شراء']]
+             : profK ? [['product','المادة'],['vendor','المجهّز'],['sold_qty','المباع'],['bonus_out','بونص طالع'],['revenue','المبيعات (د.ع)'],['avg_sale','معدل البيع'],
+                        ['cost','الكلفة'],['bonus_in_ratio','بونص الشراء'],['profit','الربح (د.ع)'],['margin_pct','الهامش'],['last_buy','آخر شراء']]
+                     : [['product','المادة'],['company','الشركة'],['stock','الرصيد'],['value','القيمة (د.ع)'],['monthly','صرف/ش Odoo'],['mxl','صرف/ش إكسل'],
+                        ['cover','يمشي (ش)'],['exp_date','أقرب إكسباير'],['exp_qty','كميته'],['exp_6m','ينتهي ≤6 أشهر'],['last_sale','آخر مبيع'],['last_buy','آخر شراء'],['last_buy_from','المكتب'],['idleA','أشهر بلا بيع']];
+    // 🔢 لوحة «فلتر لكل عمود» — نفس رؤوس أعمدة القائمة الظاهرة · رقم: ≥/≤ · تاريخ: من/لحد · نص: يحتوي
+    // الكتابة تفلتر بعد وقفة قصيرة (listener «input») والتركيز يرجع لنفس الخانة — بلا رسم على blur حتى ما تضيع نقرة (Codex plan #3)
+    const rOpen=s._rOpen=(s.rOpen!=null ? s.rOpen : rAct.length>0);   // افتراضياً مطوية، وتنفتح لحالها إذا أكو فلتر شغّال
+    const inp=(k,w,typ,ph,wd)=>`<input data-odr="${e(k)}" data-odw="${w}" type="${typ}"${typ==='text' && TY[k] ? ' inputmode="decimal" dir="ltr"' : ''} value="${e(R[k] && R[k][w] || '')}" placeholder="${ph}" class="px-1 py-0.5 rounded" style="border:1px solid ${R[k] && has1(R[k][w]) ? '#0f766e' : '#d1d5db'};width:${wd}">`;
+    h+=`<div><button type="button" data-odrt="1" class="ios-btn px-2 py-1 font-bold" style="border:1px solid #0f766e;background:${rAct.length?'#0f766e':'#fff'};color:${rAct.length?'#fff':'#0f766e'}">🔢 فلتر لكل عمود${rAct.length ? ' ('+rAct.length+')' : ''} ${rOpen?'▴':'▾'}</button></div>`;
+    if(rOpen) h+='<div class="p-2 rounded" style="background:#f8fafc;border:1px solid #e2e8f0;display:grid;grid-template-columns:repeat(auto-fill,minmax(20em,1fr));gap:4px 12px">'
+        +COLS.map(([k,l])=>{ const t=TY[k]||'t';
+            return `<div class="flex items-center gap-1"><span class="font-bold text-gray-600" style="min-width:7.5em">${e(l)}</span>`
+                +(t==='t' ? inp(k,'a','text','يحتوي…','11em')
+                : t==='d' ? 'من '+inp(k,'a','date','','9em')+' لحد '+inp(k,'b','date','','9em')
+                : '≥ '+inp(k,'a','text','من','5em')+' ≤ '+inp(k,'b','text','إلى','5em')+(t==='%' ? ' %' : ''))+'</div>'; }).join('')+'</div>';
+    const pSum=k=>all.reduce((a,x)=>a+(x[k]||0),0), pRev=profK ? pSum('revenue') : 0;
+    h+=`<div class="flex flex-wrap gap-2 items-center mt-1"><span class="font-bold text-gray-600">${n(all.length)} من ${n(base.length)}${lossK ? '' : profK
+        ? ' · مبيعات '+n(pRev)+' د.ع · ربح '+n(pSum('profit'))+' د.ع'+(pRev ? ' ('+(Math.round(pSum('profit')/pRev*1000)/10)+'%)' : '')+(d.profit.no_cost ? ' · '+n(d.profit.no_cost)+' مادة بلا كلفة شراء ما انحسبت' : '')
+        : ' · قيمتها '+n(all.reduce((a,x)=>a+(x.value||0),0))+' د.ع'}</span>`
+        +(fOn ? '<button type="button" data-odclear="1" class="ios-btn bg-gray-200 px-2 py-1">✕ شيل الفلاتر</button>' : '')+'</div></div>';
+    // مصطفى 2026-12-09: الصرف بلا أعشار + «/ش» · الإكسباير شهر/سنة (الترتيب يبقى على التاريخ الكامل)
+    const perM=x=>x==null ? '—' : n(x)+' /ش', my=window.odMY;
+    const n1=x=>x==null ? '—' : Number(x).toLocaleString('en-US',{maximumFractionDigits:1});
+    const today=new Date().toISOString().slice(0,10), soon=new Date(Date.now()+180*864e5).toISOString().slice(0,10);
+    const expCol=dt=>!dt ? '' : dt<today ? 'color:#b91c1c' : dt<=soon ? 'color:#c2410c' : '';
+    s.view={kind:s.kind, rows:all, months, cols:COLS, ty:TY};   // ← تصدير PDF ياخذ نفس القائمة والفلاتر والترتيب
+    const MAX=300, shown=all.slice(0,MAX);
+    h+='<table class="w-full text-sm table-ios"><thead><tr><th class="p-2">#</th>'
+        +COLS.map(([k,l])=>`<th class="p-2" data-ods="${k}" style="cursor:pointer;user-select:none" title="اضغط حتى ترتّب">${l}${so.k===k ? (so.dir>0?' ▲':' ▼') : ''}</th>`).join('')+'</tr></thead><tbody>';
+    if(profK) h+=shown.map((x,i)=>`<tr><td class="p-2 text-gray-400">${i+1}</td><td class="p-2">${e(x.product)}</td><td class="p-2 text-xs">${e(x.vendor||'—')}${x.vendors>1 ? ' <span class="text-gray-400" title="اشترينا من '+x.vendors+' مجهّزين خلال الفترة — الكلفة معدلهم">+'+(x.vendors-1)+'</span>' : ''}</td><td class="p-2 text-center">${n(x.sold_qty)}</td><td class="p-2 text-center">${x.bonus_out ? n(x.bonus_out) : '—'}</td><td class="p-2 text-center">${n(x.revenue)}</td><td class="p-2 text-center">${n(x.avg_sale)}</td><td class="p-2 text-center" title="${x.cost_src==='old' ? 'ما اشترينا خلال الفترة — كلفة آخر شراء أقدم' : 'معدل كلفة شراء الفترة'}">${n(x.cost)}${x.cost_src==='old' ? ' ⏳' : ''}</td><td class="p-2 text-center text-xs">${e(window.odBon(x))}</td><td class="p-2 text-center font-bold" style="color:${x.profit<0?'#b91c1c':'#166534'}">${n(x.profit)}</td><td class="p-2 text-center font-bold" style="color:${x.profit<0?'#b91c1c':(x.margin_pct??0)<5?'#c2410c':'#166534'}">${x.margin_pct==null?'—':e(String(Math.round(x.margin_pct*10)/10))+'%'}</td><td class="p-2 text-center text-xs">${e(window.odBuy(x.last_buy))}</td></tr>`).join('');
+    else if(lossK) h+=shown.map((x,i)=>`<tr><td class="p-2 text-gray-400">${i+1}</td><td class="p-2">${e(x.product)}</td><td class="p-2 text-center">${n(x.sale)}</td><td class="p-2 text-center font-bold" style="color:#b91c1c">${n(x.net_cost)}</td><td class="p-2 text-center">${n(x.paid_price)}</td><td class="p-2 text-center font-bold" style="color:#b91c1c">${x.margin_pct==null?'—':e(String(Math.round(x.margin_pct*10)/10))+'%'}</td><td class="p-2 text-xs">${e(x.vendor||'—')}</td><td class="p-2 text-center text-xs" title="${e(x.po||'')}">${e(window.odBuy(x.date,x.paid_qty,x.bonus_qty))}</td></tr>`).join('');
+    else h+=shown.map((x,i)=>`<tr><td class="p-2 text-gray-400">${i+1}</td><td class="p-2">${e(x.product)}</td><td class="p-2 text-xs">${e(x.company||'—')}</td><td class="p-2 text-center font-bold">${n(x.stock)}</td><td class="p-2 text-center">${n(x.value)}</td><td class="p-2 text-center">${perM(x.monthly)}</td><td class="p-2 text-center">${perM(x.mxl)}</td><td class="p-2 text-center font-bold">${x.cover===Infinity ? '∞' : n1(x.cover)}</td><td class="p-2 text-center text-xs font-bold" style="${expCol(x.exp_date)}" title="${e(x.exp_date||'')}">${e(my(x.exp_date))}</td><td class="p-2 text-center">${n(x.exp_qty)}</td><td class="p-2 text-center">${x.exp_6m ? n(x.exp_6m) : '—'}</td><td class="p-2 text-center text-xs">${e(window.odLast(x))}</td><td class="p-2 text-center text-xs">${e('last_buy' in x ? window.odBuy(x.last_buy,x.last_buy_qty,x.last_buy_bonus) : '—')}</td><td class="p-2 text-xs">${e(x.last_buy_from||'—')}</td><td class="p-2 text-center font-bold">${e(window.odIdle(x,months))}</td></tr>`).join('');
+    h+='</tbody></table>';
+    if(!all.length) h=h.split('<table')[0]+'<div class="text-center py-10 text-gray-400">✅ ماكو مواد بهالقائمة'+((q||fOn)?' بهالبحث أو الفلتر':'')+'</div>';
+    else if(all.length>MAX) h+=`<div class="text-xs text-gray-500 mt-2">الظاهر أول ${MAX} من ${n(all.length)} — ضيّق بالبحث أو الفلتر</div>`;
+    const ae=document.activeElement, fk=ae && box.contains(ae) && ae.dataset && ae.dataset.odr ? [ae.dataset.odr, ae.dataset.odw, ae.type==='text' ? ae.selectionStart : null] : null;
+    box.innerHTML=h;
+    if(fk){ const el=[...box.querySelectorAll('[data-odr]')].find(i=>i.dataset.odr===fk[0] && i.dataset.odw===fk[1]);
+        if(el){ el.focus(); if(fk[2]!=null) try{ el.setSelectionRange(fk[2],fk[2]); }catch(_){} } }
+};
+// خانات «🔢 فلتر لكل عمود»: تنحفظ مع كل حرف وترسم بعد وقفة 450ms (التركيز يرجع بـodDraw)
+document.addEventListener('input', ev=>{
+    const t=ev.target; if(!t || !t.closest || !t.closest('#odBody [data-odr]')) return;
+    const s=window.odState, f=s.f[s.kind]||(s.f[s.kind]={}), r=f.r||(f.r={}), k=t.dataset.odr;
+    (r[k]||(r[k]={}))[t.dataset.odw]=t.value;
+    clearTimeout(s._rt); s._rt=setTimeout(()=>{ s._rt=null; window.odDraw(); },450);
+});
+// «أشهر بلا بيع» للعرض والـPDF: ولا بيعة · رقم من كل التاريخ · ملف قديم ← +نافذة
+window.odIdle=function(x,months){ const n=v=>Number(v).toLocaleString('en-US',{maximumFractionDigits:0});
+    return x.idleA===Infinity ? 'ولا بيعة' : ('last_sale' in x || x.last_month) ? n(x.idleA) : '+'+n(months); };
+document.addEventListener('click', ev=>{
+    const t=ev.target.closest ? ev.target : null; if(!t) return;
+    const s=window.odState, b=t.closest('#odChips [data-odk]'), th=t.closest('#odBody [data-ods]'), cl=t.closest('#odBody [data-odclear]');
+    if(b){ s.kind=b.dataset.odk; window.odDraw(); }
+    else if(th){ const so=s.sort[s.kind], k=th.dataset.ods;
+        s.sort[s.kind]= so && so.k===k ? {k, dir:-so.dir} : {k, dir:(k==='product'||k==='company'||k==='vendor'||k==='last_buy_from') ? 1 : -1}; window.odDraw(); }
+    else if(cl){ if(s._rt) clearTimeout(s._rt); s.f[s.kind]={}; window.odDraw(); }
+    else if(t.closest('#odBody [data-odrt]')){ s.rOpen=!s._rOpen; window.odDraw(); }
+    else if(t.closest('#odBody [data-odmore]')){ const k=t.closest('#odBody [data-odmore]').dataset.odmore, mo=s.more||(s.more={}); mo[k]=!mo[k]; window.odDraw(); }
+    else { const fc=t.closest('#odBody [data-odf]'); if(!fc) return;   // كارت فلتر: يختار، ونفس الكارت مرة ثانية يرجّع «الكل»
+        const f=s.f[s.kind]||(s.f[s.kind]={}), k=fc.dataset.odf, v=fc.dataset.odv||'';
+        f[k]=(v && String(f[k]||'')===v) ? '' : v; window.odDraw(); }
+});
+// «آخر مبيع» (مصطفى 2026-12-09): يوم آخر تسليم لصيدلية من كل التاريخ + كميته · «ولا بيعة» إذا ما انباعت أبد ·
+// ملف قديم بلا الحقل ← الشهر من نافذة الـ7 أشهر أو «—»
+// «آخر شراء» (مصطفى 2026-12-09): يوم آخر PO مدفوع (بلا «تعويض») · الكمية المدفوعة + البونص إن وجد · ماكو = «ولا شراء»
+window.odBuy=function(d,q,b,who){ const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(d||''); if(!m) return 'ولا شراء';
+    const f=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:0});
+    return m[3]+'/'+m[2]+'/'+m[1]+(q!=null ? ' · '+f(q)+(b>0 ? '+'+f(b) : '') : '')+(who ? ' · '+who : ''); };
+window.odLast=function(x){ const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(x.last_sale||'');
+    if(m) return m[3]+'/'+m[2]+'/'+m[1]+(x.last_sale_qty!=null ? ' · '+Number(x.last_sale_qty).toLocaleString('en-US',{maximumFractionDigits:0}) : '');
+    return 'last_sale' in x ? 'ولا بيعة' : (x.last_month || '—'); };
+// «بونص الشراء» (💰 الربح الفعلي): نسبة بونص المجهّز بالفترة + مذوّب (ينزّل الكلفة) لو ينطي للصيدليات (كاتيكوري بونص/نيو)
+window.odBon=function(x){ if(!x.has_bonus) return '✗ بلا';
+    return '✓ '+(Math.round((x.bonus_in_ratio||0)*1000)/10)+'% · '+(x.dissolved ? 'مذوّب' : 'للصيدليات'); };
+window.odMY=function(iso){ const m=/^(\d{4})-(\d{2})/.exec(iso||''); return m ? m[2]+'/'+m[1] : '—'; };   // 2027-08-01 ← 08/2027
+window.odPdf=async function(){   // تصدير PDF للقائمة الظاهرة بفلاترها وترتيبها — نفس معايير dtPdfGrouped (A4 عرضي)
+    const s0=window.odState;
+    if(s0._rt){ clearTimeout(s0._rt); s0._rt=null; window.odDraw(); }   // كتابة بخانة فلتر بعدها ما انرسمت ← ارسمها أول (Codex diff #2)
+    const s=s0, v=s.view;
+    if(!v || !v.rows.length){ showToast('⚠️ ماكو مواد بالقائمة الظاهرة'); return; }
+    if(s.pdfBusy){ showToast('⏳ الـPDF بعده يتجهّز...'); return; }
+    if(v.rows.length>1500){ alert('القائمة '+v.rows.length+' مادة — أكثر من طاقة المتصفح للـPDF (1500). ضيّق بالفلاتر.'); return; }
+    const loss=v.kind==='loss', prof=v.kind==='profit', n=x=>x==null ? '—' : Number(x).toLocaleString('en-US',{maximumFractionDigits:0});
+    const n1=x=>x==null ? '—' : Number(x).toLocaleString('en-US',{maximumFractionDigits:1});
+    const cols=prof
+        ? [{key:'name',label:'المادة',w:56,align:'right'},{key:'vendor',label:'المجهّز',w:30,align:'right'},{key:'sold',label:'المباع',w:12},{key:'bout',label:'بونص طالع',w:12},
+           {key:'rev',label:'المبيعات',w:20},{key:'avg',label:'معدل البيع',w:15},{key:'cost',label:'الكلفة',w:15},{key:'bon',label:'بونص الشراء',w:22},
+           {key:'profit',label:'الربح',w:18},{key:'margin',label:'الهامش',w:12},{key:'buy',label:'آخر شراء',w:16}]
+        : loss
+        ? [{key:'name',label:'المادة',w:62,align:'right'},{key:'sale',label:'سعر البيع',w:16},{key:'cost',label:'آخر كلفة',w:16},{key:'paid',label:'بلا بونص',w:16},
+           {key:'margin',label:'الهامش',w:13},{key:'vendor',label:'المجهّز',w:34,align:'right'},{key:'po',label:'آخر شراء',w:26}]
+        : [{key:'name',label:'المادة',w:50,align:'right'},{key:'company',label:'الشركة',w:20,align:'right'},{key:'stock',label:'الرصيد',w:11},{key:'value',label:'القيمة',w:15},
+           {key:'mo',label:'صرف/ش Odoo',w:12},{key:'mx',label:'صرف/ش إكسل',w:12},{key:'cov',label:'يمشي (ش)',w:12},{key:'exp',label:'أقرب إكسباير',w:17},
+           {key:'expq',label:'كميته',w:10},{key:'exp6',label:'≤6 أشهر',w:11},{key:'last',label:'آخر مبيع',w:20},{key:'buy',label:'آخر شراء',w:20},{key:'ven',label:'المكتب',w:30,align:'right'},{key:'idle',label:'بلا بيع',w:10}];
+    cols.unshift({key:'sn',label:'#',w:6});   // تسلسل (مصطفى 2026-12-10) — نفس ترتيب القائمة الظاهرة
+    const items=v.rows.map((x,i)=>({v:{sn:String(i+1), ...(prof
+        ? {name:x.product, vendor:(x.vendor||'—')+(x.vendors>1?' +'+(x.vendors-1):''), sold:n(x.sold_qty), bout:x.bonus_out?n(x.bonus_out):'—', rev:n(x.revenue), avg:n(x.avg_sale),
+           cost:n(x.cost)+(x.cost_src==='old'?' (قديمة)':''), bon:window.odBon(x), profit:n(x.profit), margin:x.margin_pct==null?'—':(Math.round(x.margin_pct*10)/10)+'%', buy:window.odBuy(x.last_buy)}
+        : loss
+        ? {name:x.product, sale:n(x.sale), cost:n(x.net_cost), paid:n(x.paid_price), margin:x.margin_pct==null?'—':(Math.round(x.margin_pct*10)/10)+'%', vendor:x.vendor||'—', po:window.odBuy(x.date,x.paid_qty,x.bonus_qty)}
+        : {name:x.product, company:x.company||'—', stock:n(x.stock), value:n(x.value), mo:x.monthly==null?'—':n(x.monthly)+' /ش', mx:x.mxl==null?'—':n(x.mxl)+' /ش', cov:x.cover===Infinity?'∞':n1(x.cover),
+           exp:window.odMY(x.exp_date), expq:n(x.exp_qty), exp6:x.exp_6m?n(x.exp_6m):'—', last:window.odLast(x), buy:'last_buy' in x ? window.odBuy(x.last_buy,x.last_buy_qty,x.last_buy_bonus) : '—', ven:x.last_buy_from||'—', idle:window.odIdle(x,v.months)})}}));
+    const label={dormant:'💤 نايمة', phantom:'🪦 ضايعة/وهمية', loss:'⛔ خسارة', profit:'💰 الربح الفعلي'}[v.kind];
+    const f=s.f[v.kind]||{}, note=[s.q.trim() && 'بحث: '+s.q.trim(), f.grp && (loss||prof?'المجهّز: ':'الشركة: ')+f.grp,
+        f.bon && 'بونص الشراء: '+(f.bon==='yes'?'بيها':'بلا'), f.pm && 'الهامش: '+{loss:'خسارة',low:'أقل من 5%',ok:'5% فأكثر'}[f.pm], f.ven && 'المكتب: '+f.ven, f.idle && 'بلا بيع: '+(f.idle==='never'?'ولا بيعة':f.idle+'+'),
+        f.minv && 'أقل قيمة: '+n(+f.minv), f.ex && 'الإكسباير: '+{exp:'مكسبر',ok:'غير مكسبر',s6:'≤6 أشهر'}[f.ex],
+        ...v.cols.filter(([k])=>f.r && f.r[k] && ((f.r[k].a||'').trim() || (f.r[k].b||'').trim())).map(([k,l])=>{ const o=f.r[k], a=(o.a||'').trim(), b=(o.b||'').trim();
+            const t=(v.ty||{})[k]||'t', u=t==='%' ? '%' : '';
+            return l+': '+(t==='t' ? 'يحتوي '+a : a && b ? a+u+'–'+b+u : a ? '≥'+a+u : '≤'+b+u); })].filter(Boolean).join(' · ');
+    const noteC=note.length>170 ? note.slice(0,169)+'…' : note;   // dtPdfGrouped يرسمه بسطر واحد (Codex plan)
+    s.pdfBusy=true;
+    try{ await window.dtPdfGrouped({title:'Mansoor Pharmacy Report — المواد النايمة (Odoo)', note:noteC, cols, groups:[[label+' — '+v.rows.length+' مادة', items]],
+            fileName:'odoo_'+v.kind, fs:3.8}); }
+    finally{ s.pdfBusy=false; }
+};
 function covRefresh(){
     try{ localStorage.setItem('ph_covPolicy',JSON.stringify(covPolicy())); }catch(_){}
     const prevQty=new Map(appState.orders.map(o=>[o.id,o.requiredQty])), prevN=appState.orders.length;
@@ -7865,6 +8107,7 @@ function dtGetFilteredRowsExcept(skip, sharedHasPhone){
         rows = dtState.phoneFilter==='with' ? rows.filter(r=>hasPhone(r.office)) : rows.filter(r=>!hasPhone(r.office));
     }
     DT_COLUMNS.forEach(col=>{
+        if(skip==='col:'+col.key) return;   // خيارات فلتر العمود تنبني بلا فلتره هو
         const set=f[col.key];
         if(set && set.size) rows=rows.filter(r=>set.has(col.filterValue(r)));
     });
@@ -8895,10 +9138,10 @@ function dtOpenColumnFilter(colKey, anchorEl){
     _dtOpenFilterCol=colKey;
     const def=DT_COLUMNS.find(c=>c.key===colKey);
     if(!def) return;
-    let base=dtState.selectedOffice ? dtState.data.filter(r=>r.office===dtState.selectedOffice) : [];
-    if(dtState.atFilter==='checked') base=base.filter(r=>r.item.includes('@'));
-    if(dtState.atFilter==='unchecked') base=base.filter(r=>!r.item.includes('@'));
-    if(dtState.needsReturnOnly) base=base.filter(r=>{ const rq=parseFloat(r.returnQty); return !isNaN(rq) && rq>0; });
+    // نفس صفوف الجدول (dtRenderDetailTable) بكل الفلاتر الفعالة عدا فلتر هذا العمود — حتى الخيارات وعدّاداتها تطابق المعروض
+    // (كانت تنبني من صفوف مستثناة وتتجاهل أغلب الفلاتر — Codex 2026-12-10)
+    const base=dtState.selectedOffice ? dtGetFilteredRowsExcept('col:'+colKey).filter(r=>r.office===dtState.selectedOffice && dtCardMatches(r)
+        && (!dtState.stanceFilter.size || dtState.stanceFilter.has(dtOfficeStanceBucket(r.office)))) : [];
     const counts={};
     base.forEach(r=>{ const v=def.filterValue(r); counts[v]=(counts[v]||0)+1; });
     const opts=Object.keys(counts).sort((a,b)=>String(a).localeCompare(String(b),'ar',{numeric:true}));
@@ -11921,6 +12164,7 @@ window.onload=async()=>{
         document.getElementById('returnsTab').style.display=tab==='returns'?'block':'none';
         document.getElementById('bonusTab').style.display=tab==='bonus'?'block':'none';
         document.getElementById('movementTab').style.display=tab==='movement'?'block':'none';
+        document.getElementById('odooDormantTab').style.display=tab==='odooDormant'?'block':'none';
         document.getElementById('netPriceTab').style.display=tab==='netPrice'?'block':'none';
         document.getElementById('quotaTab').style.display=tab==='quota'?'block':'none';
         document.getElementById('quotaShareTab').style.display=tab==='quotaShare'?'block':'none';
@@ -11939,6 +12183,7 @@ window.onload=async()=>{
         if(tab==='returns') renderReturnsTab();
         if(tab==='bonus') window.bonusTabInit && window.bonusTabInit();
         if(tab==='movement') window.mvRender && window.mvRender();
+        if(tab==='odooDormant') window.odRender && window.odRender();
         if(tab==='netPrice') window.npRender && window.npRender();
         if(tab==='quota') window.qtRender && window.qtRender();
         if(tab==='quotaShare') window.qhRender && window.qhRender();
@@ -19384,20 +19629,9 @@ window.onload=async()=>{
         // فلاتر Vendor / Manufacturer (multi-select)
         if(allocState.vendorFilter.size) list=list.filter(x=>allocState.vendorFilter.has(x.vendor||'∅'));
         if(allocState.mfgFilter.size)    list=list.filter(x=>allocState.mfgFilter.has(x.mfg||'∅'));
-        // ترتيب — يدعم الرأس الديناميكي
-        const s=allocState.sort, dir=allocState.sortDir;
-        // ترتيب dropdown يحدّد s و dir معاً (إذا تم اختياره)
-        const dropdownSort=document.getElementById('allocSort')?.value;
-        let useS=s, useDir=dir;
-        if(dropdownSort){
-            const dm={ 'name':['name',1], 'share_desc':['share',-1], 'share_asc':['share',1],
-                       'total_desc':['total',-1], 'total_asc':['total',1],
-                       'need_desc':['need',-1], 'need_asc':['need',1],
-                       'monthly_desc':['monthly',-1], 'cov_asc':['cov',1], 'cov_desc':['cov',-1],
-                       'rec_alpha':['rec_alpha',1] };
-            if(dm[dropdownSort] && allocState._lastDropdown===dropdownSort){ useS=dm[dropdownSort][0]; useDir=dm[dropdownSort][1]; }
-            else if(dm[dropdownSort]){ useS=dm[dropdownSort][0]; useDir=dm[dropdownSort][1]; allocState._lastDropdown=dropdownSort; allocState.sort=useS; allocState.sortDir=useDir; }
-        }
+        // ترتيب — مصدر واحد: allocState.sort/sortDir. الـdropdown يكتب بيه عند تغييره بس، وضغطة الرأس تكتب بيه وتحدّث الـdropdown
+        // (كان الـdropdown يتقرا كل رسم ويغلب على ضغطة الرأس — Codex 2026-12-10)
+        const useS=allocState.sort, useDir=allocState.sortDir;
 
         list.sort((a,b)=>{
             if(useS==='rec_alpha'){
@@ -19720,7 +19954,15 @@ window.onload=async()=>{
 
     // ربط أحداث تبويب المواد المخصصة
     { const rd=debounceRender(()=>allocRenderTable()); document.getElementById('allocSearch').addEventListener('input',e=>{ allocState.search=e.target.value; rd(); }); }
-    document.getElementById('allocSort').addEventListener('change',e=>{ allocState.sort=e.target.value; allocRenderTable(); });
+    const ALLOC_SORT_DM={ 'name':['name',1], 'share_desc':['share',-1], 'share_asc':['share',1],
+                       'total_desc':['total',-1], 'total_asc':['total',1],
+                       'need_desc':['need',-1], 'need_asc':['need',1],
+                       'monthly_desc':['monthly',-1], 'cov_asc':['cov',1], 'cov_desc':['cov',-1],
+                       'rec_alpha':['rec_alpha',1] };
+    document.getElementById('allocSort').addEventListener('change',e=>{
+        const d=ALLOC_SORT_DM[e.target.value]; if(!d) return;
+        allocState.sort=d[0]; allocState.sortDir=d[1]; allocRenderTable();
+    });
     document.querySelectorAll('#allocRecChips .phone-chip').forEach(chip=>{
         chip.addEventListener('click',()=>{
             document.querySelectorAll('#allocRecChips .phone-chip').forEach(c=>c.classList.toggle('on',c===chip));
@@ -19734,6 +19976,8 @@ window.onload=async()=>{
             const k=th.dataset.asort;
             if(allocState.sort===k) allocState.sortDir*=-1;
             else { allocState.sort=k; allocState.sortDir = (k==='name'?1:-1); } // الأرقام تبدأ من الأكبر
+            const sel=document.getElementById('allocSort');
+            if(sel){ const key=Object.keys(ALLOC_SORT_DM).find(x=>ALLOC_SORT_DM[x][0]===k && ALLOC_SORT_DM[x][1]===allocState.sortDir); sel.value=key||''; }
             allocRenderTable();
         });
     });
@@ -27147,6 +27391,25 @@ function tfxSimplePass(c, s){
 </div>
 
 <!-- 📋 الحركة والأرصدة — شيت 3 (2026-09-26). المحتوى يترسم من mvRender -->
+<div id="odooDormantTab" class="tab-content hidden">
+    <div class="ios-card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b">
+            <div>
+                <h3 class="text-lg font-black" style="color:#92400e">💤 المواد النايمة (Odoo)</h3>
+                <div class="text-xs text-gray-500 mt-1">مباشر من لوحة التحكم — آخر سحب Odoo اليومي (05:47). قراءة بس: ما يغيّر الطلبيات ولا البيانات.</div>
+                <div class="text-xs mt-1 font-bold" id="odHead">—</div>
+            </div>
+            <div class="flex gap-2 flex-wrap items-center">
+                <input id="odQ" type="search" placeholder="ابحث باسم المادة أو المجهّز" class="text-xs px-3 py-2 border rounded" oninput="window.odState.q=this.value; window.odDraw()">
+                <button type="button" onclick="window.odPdf()" class="ios-btn text-xs px-3 py-2 font-bold" style="background:rgba(220,38,38,0.08);color:#b91c1c" title="PDF للقائمة الظاهرة بفلاترها وترتيبها"><i class="fas fa-file-pdf ml-1"></i>PDF</button>
+                <button type="button" onclick="window.odLoad()" class="ios-btn text-white px-3 py-2 text-xs font-bold" style="background:#92400e">🔄 حدّث</button>
+            </div>
+        </div>
+        <div id="odChips" class="flex gap-2 flex-wrap mb-3"></div>
+        <div id="odBody" class="overflow-x-auto"></div>
+    </div>
+</div>
+
 <div id="movementTab" class="tab-content hidden">
     <div class="ios-card p-4">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b">
