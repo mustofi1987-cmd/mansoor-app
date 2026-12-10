@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PBVmoDaGQBwG5WLCU6Bn+dSD34Bms5H7v7lGZSI/FPg='; style-src 'unsafe-inline'; connect-src https://*.ts.net; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>لوحة المنصور</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;background:#f1f4f9;margin:0;padding:24px;color:#1d2533}
+  .card{background:#fff;border-radius:18px;padding:20px;max-width:460px;margin:0 auto;box-shadow:0 2px 10px #0001}
+  h1{font-size:20px;margin:0 0 14px}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid #eef1f6;gap:8px}
+  .st{font-size:14px;color:#5a6577}
+  a.btn,button{display:inline-block;background:#2563eb;color:#fff;border:0;border-radius:12px;padding:10px 16px;
+    font-size:15px;text-decoration:none;margin-top:14px}
+  a.small{font-size:13px;color:#2563eb}
+  .err{color:#b42318}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>⚙️ لوحة تحكم المنصور</h1>
+  <div id="msg" class="st">🔍 أدوّر على لابتوب شغّال…</div>
+  <div id="list"></div>
+  <button id="retry" hidden>🔄 حاول مرة ثانية</button>
+</div>
+<script>
+'use strict';
+// رابط واحد بالموبايل: يفحص /health لكل لابتوب بالترتيب ويفتح أول واحد يرد. ماكو أسماء أجهزة بهذا الملف —
+// تجي من الرابط المحفوظ: panel.html#h=<اسم1>,<اسم2> (الجزء بعد # ما يوصل لـGitHub).
+const NAME = /^[a-z0-9-]{1,63}\.[a-z0-9-]{1,63}\.ts\.net$/;
+const hosts = (new URLSearchParams(location.hash.slice(1)).get('h') || '').toLowerCase().split(',')
+  .map(s => s.trim()).filter(s => NAME.test(s)).slice(0, 4);
+const $ = id => document.getElementById(id);
+const short = h => h.split('.')[0];
+
+async function probe(h) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000);
+  try {
+    const r = await fetch('https://' + h + '/health', {mode: 'cors', credentials: 'omit', cache: 'no-store',
+      redirect: 'error', referrerPolicy: 'no-referrer', signal: ac.signal});
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && j.ok === true ? j : null;
+  } catch (e) { return null; } finally { clearTimeout(t); }
+}
+
+function row(h, txt, link) {
+  const d = document.createElement('div'); d.className = 'row';
+  const a = document.createElement('b'); a.textContent = short(h);
+  const s = document.createElement('span'); s.className = 'st'; s.textContent = txt;
+  d.append(a, s);
+  if (link) { const l = document.createElement('a'); l.className = 'small'; l.href = 'https://' + h + '/'; l.textContent = 'افتح'; d.append(l); }
+  return d;
+}
+
+async function run() {
+  $('retry').hidden = true; $('list').replaceChildren();
+  if (!hosts.length) {
+    $('msg').className = 'st err';
+    $('msg').textContent = 'الرابط ناقص: لازم ينتهي بـ #h=اسم-اللابتوب-الأول,اسم-الثاني (الاسم الكامل اللي ينتهي بـ .ts.net).';
+    return;
+  }
+  $('msg').className = 'st'; $('msg').textContent = '🔍 أدوّر على لابتوب شغّال…';
+  const res = await Promise.all(hosts.map(probe));   // بالتوازي، والاختيار بالترتيب
+  const i = res.findIndex(Boolean);
+  if (i >= 0) {
+    const j = res[i];
+    $('msg').textContent = '✅ ' + (j.machine || short(hosts[i])) + (j.busy ? ' (مشغول بتشغيل)' : '') + ' — أفتحه…';
+    location.replace('https://' + hosts[i] + '/');
+    return;
+  }
+  $('msg').className = 'st err';
+  $('msg').textContent = 'ما كدرت أوصل لأي لابتوب. تأكد إن Tailscale شغّال بالموبايل، واللابتوب مفتوح.';
+  hosts.forEach(h => $('list').append(row(h, 'ما رد', true)));
+  $('retry').hidden = false;
+}
+$('retry').addEventListener('click', run);
+run();
+</script>
+</body>
+</html>
