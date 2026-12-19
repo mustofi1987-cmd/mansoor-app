@@ -160,6 +160,9 @@
             .hdr-actions > .ios-btn:not(.hidden), .hdr-actions .more-wrap > .ios-btn { min-height:40px; padding:0 12px; display:inline-flex; align-items:center; gap:6px; }
             .hdr-actions > .ios-btn i.ml-1 { margin:0; }
             #syncExcelBtn { display:none; }
+            /* 2026-12-17: هيدر الموبايل أهدأ — «حفظ» و«متابعة مباشرة» انتقلت لـ«المزيد» (نسخ mob-only تضغط الأصلية) */
+            .hdr-actions > #saveDataBtn, .hdr-actions > #liveStatusBtn { display:none !important; }
+            #dataAgeBadge:not(.hidden) { order:9; flex-basis:100%; font-size:11px !important; font-weight:600 !important; opacity:.85; text-align:start; }
             #liveStatusBtn { font-size:0; width:40px; padding:0; justify-content:center; }
             #liveStatusBtn i { font-size:16px; }
             #serverSyncBtn:not(:disabled) { font-size:0; }
@@ -580,6 +583,8 @@
             <button id="moreMenuBtn" type="button" class="ios-btn hdr-btn px-3 py-2 text-sm" aria-haspopup="true" aria-expanded="false" title="باقي الأوامر">⋯ المزيد</button>
             <div id="moreMenu" class="more-menu" hidden>
                 <div><h4>البيانات</h4>
+                    <button type="button" class="ios-btn mob-only px-4 py-2 text-sm" onclick="document.getElementById('saveDataBtn').click()" title="نفس زر «حفظ» بالهيدر — يظهر هنا بالموبايل بس"><i class="fas fa-save ml-1"></i> حفظ</button>
+                    <button type="button" class="ios-btn mob-only px-4 py-2 text-sm" onclick="document.getElementById('liveStatusBtn').click()" title="نفس زر «متابعة مباشرة» بالهيدر — يظهر هنا بالموبايل بس"><i class="fas fa-satellite-dish ml-1"></i> متابعة مباشرة</button>
                     <button type="button" id="settingsOpenBtn" class="ios-btn px-4 py-2 text-sm" title="الإعدادات بشكل iOS — نفس الأزرار الموجودة"><i class="fas fa-gear ml-1"></i> الإعدادات</button>
                     <button id="importDataBtn" class="ios-btn bg-[#007AFF] text-white px-4 py-2 text-sm"><i class="fas fa-upload ml-1"></i> استيراد</button>
                     <button id="backupBtn" class="ios-btn bg-[#8E8E93] text-white px-4 py-2 text-sm" title="نسخة احتياطية موحّدة لكل التطبيق (طلبيات + تدقيق) — ملف JSON واحد"><i class="fas fa-download ml-1"></i> نسخة احتياطية شاملة</button>
@@ -589,6 +594,7 @@
                 <div><h4>المزامنة</h4>
                     <button type="button" class="ios-btn mob-only px-4 py-2 text-sm" onclick="document.getElementById('syncExcelBtn').click()" title="نفس زر «مزامنة Excel» بالهيدر — يظهر هنا بالموبايل بس"><i class="fas fa-sync-alt ml-1"></i> مزامنة Excel</button>
                     <button id="tabSyncBtn" onclick="tabSyncOpen()" class="ios-btn text-white px-4 py-2 text-sm" style="background:linear-gradient(135deg,#0f766e,#0369a1)" title="أشّر التبويبات اللي تريدها واختر ملف Excel مرة وحدة — كل تبويب يسحب شيته"><i class="fas fa-layer-group ml-1"></i> مزامنة حسب التبويب</button>
+                    <a id="panelOpenLink" href="http://127.0.0.1:8766/" target="_blank" rel="noopener noreferrer" class="ios-btn text-white px-4 py-2 text-sm" style="background:#334155;text-decoration:none" title="يفتح لوحة التحكم (تشغيل الماكروات وسحب Odoo) بتبويب جديد — التشغيل والتأكيد من هناك. ما يفتح؟ شغّل launch_panel.bat"><i class="fas fa-sliders-h ml-1"></i> اللوحة</a>
                     <button id="githubSyncBtn" class="ios-btn bg-[#24292f] text-white px-4 py-2 text-sm" title="يسحب آخر نسخة من GitHub — يشتغل واللابتوب مطفي"><i class="fab fa-github ml-1"></i> تحديث من GitHub</button>
                     <button id="githubPushBtn" class="ios-btn bg-[#1f6feb] text-white px-4 py-2 text-sm" title="يبني النسخة ويرفعها لـGitHub مباشرة — بلا ملف بـDownloads، ويستبدل النسخة السابقة"><i class="fas fa-cloud-arrow-up ml-1"></i> رفع البيانات لـGitHub</button>
                     <button id="githubSettingsBtn" class="ios-btn bg-gray-300 text-gray-800 px-3 py-2 text-sm" title="إعداد الاتصال بـ GitHub (مرة وحدة لكل جهاز)"><i class="fas fa-gear ml-1"></i> إعدادات GitHub</button>
@@ -630,6 +636,7 @@
     <div class="side-nav-group" data-short="الطلبيات" data-icon="fa-building">الطلبيات والمكاتب</div>
     <button class="segmented-btn active" data-tab="offices">🏢 المكاتب</button>
     <button class="segmented-btn" data-tab="global">📊 الفيندور الشامل</button>
+    <button class="segmented-btn" data-tab="sharedItems">🔀 المواد المشتركة</button>
     <button class="segmented-btn" data-tab="allocated">📦 المواد المخصصة</button>
     <button class="segmented-btn" data-tab="audit">🔍 تدقيق الفواتير</button>
     <button class="segmented-btn" data-tab="repliesStudy">📨 دراسة موقف الطلبيات</button>
@@ -1068,7 +1075,7 @@
     const ASK_SYN={ offices:['مكاتب','المكاتب','طلبيه','طلبيات','ارسال'], netPrice:['نت','اسعار نت','الاسعار'], movement:['حركه','ارصده','الرصيد','رصيد'],
         expiry:['منتهيه','المنتهيه','اكسباير','expiry'], deliveryTracking:['وصول','متابعه','متابعه الوصول'], bonus:['البونصات'], quotaShare:['حصص','الحصص'],
         quota:['كوتات','قطع العروض'], dashboard:['لوحه','داشبورد','التحليل','dashboard'], soldOut:['وصل وخلص','خلص'], returns:['مرتجعات','مرتجع'],
-        audit:['تدقيق','فواتير'], tuffahXfer:['تفاح','قطع منصور'], global:['الفيندور','فيندور','الشامل'], allocated:['مخصصه','المخصصه'], repliesStudy:['موقف','ردود'] };
+        audit:['تدقيق','فواتير'], tuffahXfer:['تفاح','قطع منصور'], global:['الفيندور','فيندور','الشامل'], allocated:['مخصصه','المخصصه'], repliesStudy:['موقف','ردود'], sharedItems:['مشتركة','مكرر','استثناء'] };
     // nf = norm. tabs = [{id,label}]. يرجّع action أو null (= ما فهم ← Gemini بضغطة)
     // «دققلي مكاتب ساوة من 8 الى 10 لا تصرف» ← {action:'audit_dont', office, from, to} (2026-11-05)
     // t مطبّع بـnorm (ى→ي، ة→ه، أ→ا). بلا كلمة «لا تصرف» = null — حتى «تدقيق» لحاله يبقى يفتح التبويب. pure (tests/ask-audit.test.js)
@@ -1412,7 +1419,7 @@
             <div><div id="dbHello" class="db-hello"></div><h3 class="db-h1">لوحة التحليل</h3></div>
             <div class="db-hero-act">
                 <span id="dbStamp"></span>
-                <button type="button" onclick="window.dbRender(true)" class="db-refresh">↻ تحديث</button>
+                <button type="button" onclick="window.dbRender(true)" class="db-refresh" title="يعيد حساب أرقام اللوحة من البيانات اللي بالجهاز — مو نفس «تحديث» الهيدر اللي يجيب بيانات من اللابتوب">↻ إعادة الحساب</button>
             </div>
         </div>
         <div id="dbChips" class="db-chips" role="toolbar" aria-label="فلترة اللوحة"></div>
@@ -1508,6 +1515,17 @@
     .db-bell-badge{position:absolute;top:-5px;left:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--red,#FF3B30);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
     .db-bell-badge[hidden]{display:none}
     @media (max-width:900px){ #dashboardTab .db-baskets{grid-template-columns:1fr} #dashboardTab .db-h1{font-size:24px} }
+    /* 2026-12-17: بالموبايل عنوان التبويب (.cur-tab-title) ظاهر فوق — لا نكرره */
+    @media (max-width:1099.98px){ #dashboardTab .db-h1{display:none} }
+    /* 2026-12-17: الكروت «غير محمّل» تنجمع بشريط واحد بدل 4 كروت كبيرة منقّطة */
+    #dashboardTab .db-na-strip{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border:1.5px dashed rgba(60,60,67,.22);border-radius:var(--radius-lg);font-size:13px;color:var(--text-2)}
+    #dashboardTab .db-na-strip .t{font-weight:700;color:var(--text-3);margin-inline-end:4px}
+    #dashboardTab .db-na-strip .db-na-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--fill);cursor:pointer;font-size:12.5px;color:var(--text)}
+    #dashboardTab .db-na-strip .db-na-pill:hover{background:var(--accent-soft, rgba(0,122,255,.12))}
+    /* 2026-12-17: هيكل رمادي وقت التحميل بدل «جاري التحميل» */
+    #dashboardTab .db-skel{height:118px;border-radius:var(--radius-lg);background:linear-gradient(90deg,rgba(120,120,128,.10) 25%,rgba(120,120,128,.20) 50%,rgba(120,120,128,.10) 75%);background-size:200% 100%;animation:dbSkel 1.2s ease-in-out infinite}
+    @keyframes dbSkel{0%{background-position:200% 0}100%{background-position:-200% 0}}
+    @media (prefers-reduced-motion:reduce){ #dashboardTab .db-skel{animation:none} }
     @media (max-width:900px){ #dashboardTab .db-kpis{grid-template-columns:repeat(2,minmax(0,1fr))} #dashboardTab .db-two{grid-template-columns:1fr} #dashboardTab .db-kpi .val{font-size:30px} }
 </style>
 
@@ -1556,7 +1574,7 @@
                         <label class="flex items-center gap-1" title="مكاتب اسمها ما يطابق سجل الشراء"><input type="checkbox" id="oloUnlinked" onchange="oloSet('unlinked',this.checked)"> ما مربوط</label>
                     </div>
                     <div class="flex items-center gap-1.5 flex-wrap mt-1">
-                        <select id="oloSort" class="ios-input text-xs" style="width:auto;padding:2px 4px" onchange="oloSet('sort',this.value)"><option value="">ترتيب: الافتراضي</option><option value="old">الأقدم وصولاً أولاً</option><option value="new">الأحدث وصولاً أولاً</option></select>
+                        <select id="oloSort" class="ios-input text-xs" style="width:auto;padding:2px 4px" onchange="oloSet('sort',this.value)"><option value="">ترتيب: الافتراضي</option><option value="old">الأقدم وصولاً أولاً</option><option value="new">الأحدث وصولاً أولاً</option><option value="many">الأكثر أصنافاً أولاً</option><option value="few">الأقل أصنافاً أولاً</option></select>
                         <button type="button" class="ios-btn bg-[#c2410c] text-white px-2 py-1 text-xs" onclick="oloExportPDF()" title="PDF مستقل للمكاتب الظاهرة — ما إله علاقة بالإرسال"><i class="fas fa-file-pdf ml-1"></i> PDF آخر وصول</button>
                         <select id="ovdFilterSel" class="ios-input text-xs" style="width:auto;padding:2px 4px" onchange="ovdSet(this.value)" title="الحكم على المكتب من شيت الديلفري: طلبت شنو ووصل شنو"><option value="">⚖️ الحكم: الكل</option><option value="ok">🟢 فوق المعتاد</option><option value="over">🟠 يزيّد</option><option value="honest">🟡 صادق بس ناقص</option><option value="avg">🔵 ضمن المعتاد</option><option value="few">❔ عيّنة صغيرة</option><option value="short">🟤 دون المعتاد / مقصّر</option><option value="zero">⚫ ما جاب ولا شي</option><option value="liar">🔴 كذاب</option><option value="promise">🕓 وعد ما وفى</option><option value="block">⛔ بلوك هسه (حالة)</option><option value="own">🟣 على كيفه (ترانزيت)</option><option value="norep">⚪ بلا رقم مندوب</option><option value="none">— ماكو حكم</option></select>
                     </div>
@@ -1587,6 +1605,7 @@
                         <details open class="ofd-sec"><summary>تكرار الطلبية</summary>
                         <div class="flex gap-1 mb-2" id="dupFilterChips">
                     <button class="phone-chip on" data-df="all" title="بدون فلتر تكرار"><i class="fas fa-asterisk"></i> الكل <span class="cnt" id="dfNormalCntAll">0</span></button>
+                    <button class="phone-chip" data-df="same_any" title="نفس القديمة + نفس القديمة وبيها إضافة (مصطفى 2026-12-16)" style="border-color:#7c3aed;color:#6d28d9"><i class="fas fa-layer-group"></i> القديمة (الكل) <span class="cnt" id="dfAnyCnt">0</span></button>
                     <button class="phone-chip" data-df="same_no_add" title="نفس مواد آخر طلبية غير واصلة، بلا إضافة" style="border-color:#f59e0b;color:#92400e"><i class="fas fa-redo"></i> نفس القديمة <span class="cnt" id="dfSameCnt">0</span></button>
                     <button class="phone-chip" data-df="same_plus_add" title="نفس القديمة + مادة جديدة مضافة" style="border-color:#0ea5e9;color:#0369a1"><i class="fas fa-plus-circle"></i> نفس+إضافة <span class="cnt" id="dfPlusCnt">0</span></button>
                     <button class="phone-chip" data-df="normal" title="طلبيات ما تطابق أي أرشيف قديم" style="border-color:#34C759;color:#15803d"><i class="fas fa-star"></i> بلا مطابقة أرشيف <span class="cnt" id="dfNormalOnlyCnt">0</span></button>
@@ -2708,14 +2727,19 @@ function autoSave(){ if(autoSaveTimer) clearTimeout(autoSaveTimer); autoSaveTime
     }
     function renderKpis(ks){
         const {orders:o, arrival:a, returns:r, sync:s}=ks;
-        return [
-            kpiCard(o,'📦','accent','الطلبية الحالية', fmt(o.lines), `سطر · ${fmt(o.offices)} مكتب · ${fmt(o.unsent)} غير مؤشَّرة مرسلة`),
-            kpiCard(a,'📬','orange','حالات الوصول', a.total?Math.round(a.matched*100/a.total)+'%':'—',
-                a.total ? `مطابق من ${fmt(a.total)} · ${fmt(a.notArrived)} ما وصل · ${fmt(a.partial)} ناقص` : `كل الأسطر (${fmt(a.excluded)}) مستثناة`),
-            kpiCard(r,'↩️','red','تحتاج إرجاع', fmt(r.n), 'سطر · حسب فلاتر تبويب المرتجعات الحالية'),
-            kpiCard(s,'🔄','green','حداثة المزامنة', fmt(s.total),
-                `شيت · ${fmt(s.stale)} أقدم من ${STALE_DAYS} أيام`+(s.unknown?` · ${fmt(s.unknown)} تاريخها مجهول`:''))
-        ].join('');
+        // 2026-12-17: الكروت المحمّلة تنرسم عادي، و«غير محمّل» تنجمع بشريط واحد (نفس data-db-tab → نفس النقر يفتح التبويب)
+        const defs=[
+            [o, ()=>kpiCard(o,'📦','accent','الطلبية الحالية', fmt(o.lines), `سطر · ${fmt(o.offices)} مكتب · ${fmt(o.unsent)} غير مؤشَّرة مرسلة`), '📦','الطلبية الحالية'],
+            [a, ()=>kpiCard(a,'📬','orange','حالات الوصول', a.total?Math.round(a.matched*100/a.total)+'%':'—',
+                a.total ? `مطابق من ${fmt(a.total)} · ${fmt(a.notArrived)} ما وصل · ${fmt(a.partial)} ناقص` : `كل الأسطر (${fmt(a.excluded)}) مستثناة`), '📬','حالات الوصول'],
+            [r, ()=>kpiCard(r,'↩️','red','تحتاج إرجاع', fmt(r.n), 'سطر · حسب فلاتر تبويب المرتجعات الحالية'), '↩️','تحتاج إرجاع'],
+            [s, ()=>kpiCard(s,'🔄','green','حداثة المزامنة', fmt(s.total),
+                `شيت · ${fmt(s.stale)} أقدم من ${STALE_DAYS} أيام`+(s.unknown?` · ${fmt(s.unknown)} تاريخها مجهول`:'')), '🔄','حداثة المزامنة']
+        ];
+        const ok=defs.filter(d=>d[0].state!=='na').map(d=>d[1]());
+        const na=defs.filter(d=>d[0].state==='na');
+        const strip=na.length ? `<div class="db-na-strip"><span class="t">غير محمّل:</span>${na.map(d=>`<span class="db-na-pill" data-db-tab="${d[0].tab}" ${btn(d[3])} title="${esc(d[0].why||'')}">${d[2]} ${esc(d[3])} ‹</span>`).join('')}</div>` : '';
+        return ok.join('')+strip;
     }
     // lv: 0 عاجل · 1 متابعة · 2 غير محمّل/صفر ضمن فلاتر · 3 جاهز
     const PILL=[['bad','عاجل'],['warn','متابعة'],['','غير محمّل'],['ok','جاهز']];
@@ -2906,7 +2930,7 @@ function autoSave(){ if(autoSaveTimer) clearTimeout(autoSaveTimer); autoSaveTime
     window.dbRender=async function(force){
         const grid=document.getElementById('dbGrid'), kpis=document.getElementById('dbKpis'); if(!grid || !kpis) return;
         const my=++seq;
-        if(!kpis.children.length) kpis.innerHTML='<div class="text-gray-400 text-sm py-6 text-center" style="grid-column:1/-1">⏳ جاري التحميل...</div>';
+        if(!kpis.children.length) kpis.innerHTML='<div class="db-skel" aria-hidden="true"></div>'.repeat(4)+'<span class="sr-only">جاري التحميل…</span>';
         const safe=fn=>{ try{ return fn(); }catch(e){ console.error('dashboard panel', e); return panel('dashboard','⚠️ خطأ', `<div class="text-xs text-red-600">${esc(e&&e.message||e)}</div>`, fn.name); } };
         let list=[]; try{ list=await sheetsMeta(force); }catch(e){ console.error('dashboard sheets', e); }
         if(my!==seq) return;   // ضغطة أحدث سبقتنا — لا نكتب فوقها
@@ -2978,6 +3002,9 @@ function showStaleTabBanner(){
     b.innerHTML='<span>⚠️ البيانات تحدّثت بتبويب ثاني — هذا التبويب قديم وحفظه موقوف</span><button style="background:#fff;color:#b91c1c;border:none;border-radius:8px;padding:6px 14px;font-weight:800;cursor:pointer" onclick="location.reload()">أعد التحميل</button>';
     document.body.appendChild(b);
 }
+// 2026-12-12: الكوتات (IIFE ثانية) تحمي كتاباتها بهذني — بلا تصدير كان typeof يرجّع undefined والحماية ما تشتغل (tests/iife-scope)
+window.dataEpochStale=dataEpochStale;
+window.showStaleTabBanner=showStaleTabBanner;
 
 // ======================== STORAGE ========================
 // ===== IndexedDB لـ ph_orders — بديل localStorage =====
@@ -3013,6 +3040,7 @@ function ordIdbPut(key,val){
 window.__ordersIDB={ get:ordIdbGet, put:ordIdbPut, KEY:ORD_KEY };
 
 function saveToStorage(){
+    if(typeof panelOfficeCorrection==='function' && panelOfficeCorrection.busy) return;
     if(_restoring) return;
     // تبويب ثاني حفظ/استعاد بعد ما انحمّل هذا التبويب — ذاكرته قديمة: لا تكتب فوقه، ونبّه (حتى لو فاته حدث storage)
     if(dataEpochStale()){ showStaleTabBanner(); return; }
@@ -3429,6 +3457,7 @@ function resolveOffice(officeName){
     return m.has(v) ? m.get(v) : officeName;
 }
 window.resolveOffice=resolveOffice;
+window._officeGroupMap=_officeGroupMap;   // 2026-12-12: «آخر وصول» (oloFor) يحدد المكاتب المربوطة بيها — بلاها linked=false دائماً (tests/iife-scope)
 
 // صفوف مكتب معيّن بأرشيف المرجع (null إذا مو بيه) — نداء وحيد يعاد استخدامه بدل تكرار archiveGetAll()+الفلترة بأكثر من دالة
 // allSnapshots اختياري: مرّرها لو تنادي الدالة لعدة مكاتب بنفس الرندر حتى ما يتكرر قراءة+تحليل الأرشيف من localStorage لكل مكتب
@@ -3637,6 +3666,17 @@ function covBadge(o){
 // ثلاث قوائم: 💤 نايمة (رصيد ≥5، انباعت خلال 6 أشهر بس واكفة ≥3) · 🪦 ضايعة/وهمية (رصيد 1–4، أو بلا بيع 6+ أشهر — مصطفى 2026-12-09)
 // · ⛔ خسارة (آخر كلفة شراء ≥ سعر البيع). مصطفى 2026-12-08: تبويب منفصل، مو علامات بالطلبيات.
 window.odState={data:null, err:'', kind:'dormant', q:'', busy:false, at:0, f:{}, sort:{}};
+// 📲 رابط اللوحة (panel.html#h=…) ينحفظ بالموبايل بس — مو ph_* ولا بالكود لأن المستودع عام
+window.odOpenPanel=function(){
+    const K='mansoor_panel_link';
+    let u=localStorage.getItem(K)||'';
+    if(!/panel\.html#h=/.test(u)){
+        u=(prompt('الصق رابط لوحة التحكم (اللي ينتهي بـ panel.html#h=…) — ينحفظ مرة وحدة:')||'').trim();
+        if(!/^https:\/\/[^\s]+panel\.html#h=[a-z0-9.,-]+$/i.test(u)){ if(u) alert('الرابط مو صحيح — لازم يكون رابط panel.html#h=…'); return; }
+        localStorage.setItem(K,u);
+    }
+    location.href=u;
+};
 window.odLoad=async function(){
     const s=window.odState;
     if(s.busy) return;
@@ -3674,8 +3714,11 @@ window.odDraw=function(){
     const d=s.data;
     s.view=null;   // PDF ياخذ بس القائمة المرسومة هسه — قائمة بلا بيانات ما تصدّر اللي قبلها (Codex fields #2)
     // الخطأ يطلع حتى لو أكو بيانات قديمة (Codex tab #2): البيانات تبقى ظاهرة بس ويه تنبيه + زر الربط إذا 401
-    const pairBtn='<button type="button" class="ios-btn text-white px-3 py-2 text-xs font-bold" style="background:#0f766e" onclick="panelBridgePair().then(()=>window.odLoad())">🔗 اربط باللوحة</button>';
-    const errMsg=s.err==='unpaired' ? '🔗 التطبيق مو مربوط بلوحة التحكم — باللوحة اطلع رمز «ربط المنصور» ودوس الزر'
+    // 📱 الموبايل (مو file://): الربط ما يشتغل من برّا اللابتوب ← زر يفتح لوحة التحكم (تعرض النايمة) بالرابط المحفوظ
+    const isMob=typeof location!=='undefined' && location.protocol!=='file:';
+    const pairBtn=isMob ? '<button type="button" class="ios-btn text-white px-3 py-2 text-xs font-bold" style="background:#0f766e" onclick="window.odOpenPanel()">📲 افتح باللوحة</button>'
+        : '<button type="button" class="ios-btn text-white px-3 py-2 text-xs font-bold" style="background:#0f766e" onclick="panelBridgePair().then(()=>window.odLoad())">🔗 اربط باللوحة</button>';
+    const errMsg=s.err==='unpaired' ? (isMob ? '📲 بالموبايل المواد النايمة تنشاف من لوحة التحكم — دوس «افتح باللوحة»' : '🔗 التطبيق مو مربوط بلوحة التحكم — باللوحة اطلع رمز «ربط المنصور» ودوس الزر')
         : s.err ? '🔌 لوحة التحكم ما ترد — شغّلها (launch_panel.bat) ودوس «🔄 حدّث»' : '';
     if(!d || d.state!=='ok'){
         chips.innerHTML=''; box.innerHTML='';
@@ -4287,7 +4330,83 @@ function computeOtherVendors(orders){
 }
 
 // Import with auto-reset sent + remove old vendors
-function doImport(rows){
+function panelCancelOfficeDay(roundDay){
+    const cfg=window.__panelOfficesCfg;
+    if(!cfg || !cfg.token) throw new Error('اربط المنصور باللوحة أولاً حتى نأجّل باقي شديول يوم الطلبيات بأمان');
+    const req=new XMLHttpRequest();
+    req.open('POST',cfg.url+'/bridge/offices-day',false);
+    req.setRequestHeader('X-Bridge-Token',cfg.token);
+    req.setRequestHeader('X-Bridge-Client',PANEL_CID);
+    req.setRequestHeader('Content-Type','application/json');
+    req.send(roundDay?JSON.stringify({day:roundDay}):'{}');
+    if(req.status!==200) throw new Error('ما تأكد تأجيل باقي شديول اليوم — ما استبدلنا الطلبيات، جرّب بعد رجوع الاتصال');
+    return JSON.parse(req.responseText).cancelled_day;
+}
+function officeCorrectionMerge(oldOrders, incoming, allowed, baseOrders=oldOrders){
+    if(!Array.isArray(oldOrders)||!oldOrders.length) throw Error('لا توجد طلبية حالية لتصحيحها');
+    const names=new Set(allowed), fields=['vendor','itemName','xlQty','company','share','currentGap1','currentGap2','cv'];
+    const key=o=>JSON.stringify(fields.map(k=>o[k]??null));
+    const baseSig=a=>JSON.stringify(a.filter(o=>!names.has(o.vendor)).map(key).sort());
+    if(!Array.isArray(baseOrders)||baseSig(oldOrders)!==baseSig(baseOrders)) throw Error('الإكسل لا يطابق الطلبية الحالية — لم يتم التصحيح');
+    const oldItems=new Set(), counts=new Map();
+    oldOrders.forEach(o=>{ if(names.has(o.vendor)){ const k=key(o); counts.set(k,(counts.get(k)||0)+1); oldItems.add(JSON.stringify([o.vendor,o.itemName])); } });
+    const added=[], seen=new Map();
+    incoming.forEach(o=>{
+        if(!names.has(o.vendor)) throw Error('التصحيح يحتوي مكتباً خارج الاختيار');
+        const k=key(o), n=(seen.get(k)||0)+1; seen.set(k,n);
+        if(n>(counts.get(k)||0)){
+            if(oldItems.has(JSON.stringify([o.vendor,o.itemName]))) throw Error('المكتب موجود ببيانات مختلفة — لم تتغير الطلبية');
+            added.push(o);
+        }
+    });
+    for(const [k,n] of counts) if((seen.get(k)||0)<n) throw Error('التصحيح يغيّر بيانات مكتب موجود');
+    return {orders:oldOrders.concat(added),added};
+}
+function officeCorrectionEpoch(){
+    const epoch=Date.now()+'-'+Math.random().toString(36).slice(2);
+    localStorage.setItem(DATA_EPOCH_KEY,epoch);
+    if(localStorage.getItem(DATA_EPOCH_KEY)!==epoch) throw Error('ما ثبت حارس التبويبات — لم يتم التصحيح');
+    _dataEpochAtLoad=epoch; _lastSaveSig=null;
+}
+function officeCorrectionPersist(expected, next, guard){
+    return ordIdbOpen().then(db=>new Promise((resolve,reject)=>{
+        const tx=db.transaction(ORD_STORE,'readwrite'), store=tx.objectStore(ORD_STORE);
+        const read=store.get(ORD_KEY); let why='فشل حفظ التصحيح';
+        read.onsuccess=()=>{
+            const current=typeof read.result==='string'?read.result:JSON.stringify(read.result);
+            if(!guard()||current!==expected){ why='الطلبية المحفوظة تغيّرت — لم يتم التصحيح';tx.abort();return; }
+            const write=store.put(next,ORD_KEY);
+            write.onsuccess=()=>{ if(!guard()){ why='الطلبية تغيّرت أثناء الحفظ — ألغي التصحيح';tx.abort(); } };
+        };
+        tx.oncomplete=()=>{ db.close();resolve(); };
+        tx.onerror=tx.onabort=()=>{ db.close();reject(Error(why)); };
+    }));
+}
+async function panelOfficeCorrection(args){
+    if(_restoring||dataEpochStale()) throw Error('أعد تحميل تبويب المنصور قبل التصحيح');
+    const pulled=localStorage.getItem('ph_orders_pulled_at')||'';
+    const pulledMs=Date.parse(pulled), orderDay=isNaN(pulledMs)?'':new Date(pulledMs+3*3600e3).toISOString().slice(0,10);
+    if(!args.order_date||args.order_date!==orderDay) throw Error('تاريخ الطلبية الحالية لا يطابق التصحيح');
+    panelCancelOfficeDay(args.order_date);   // same round: hold the ORIGINAL order day, never today (2026-12-16)
+    const before=appState.ordersRaw, incoming=processOrders(args.rows||[]);
+    const merged=officeCorrectionMerge(before,incoming,args.vendors||[],processOrders(args.base_rows||[]));
+    if(!incoming.length) return {added:0,reason:'no-demand',msg:'لا توجد كمية طلب مؤهلة للمكاتب المختارة'};
+    if(!merged.added.length) return {added:0,msg:'التصحيح موجود مسبقاً'};
+    // Persist only an additive correction. Existing row objects, IDs, send ledger,
+    // sent-vendor set, archive and pulled date belong to the same order round.
+    const guard=()=>!_restoring&&!dataEpochStale()&&appState.ordersRaw===before&&localStorage.getItem('ph_orders_pulled_at')===pulled;
+    // Invalidate other tabs BEFORE the transaction; a failed correction merely
+    // asks them to reload. Do not reopen an unconditional autosave write here.
+    officeCorrectionEpoch();
+    await officeCorrectionPersist(JSON.stringify(before),JSON.stringify(merged.orders),guard);
+    if(!guard()) throw Error('الطلبية تغيّرت أثناء التصحيح — أعد تحميلها');
+    appState.ordersRaw=merged.orders;
+    applyExcludeFilter(); renderVendorsList();
+    return {added:merged.added.length,vendors:[...new Set(merged.added.map(o=>o.vendor))],msg:'تم تصحيح نفس الطلبية مع حفظ سجل الإرسال والأرشيف'};
+}
+function doImport(rows, officeDayConfirmed=null){
+    if(typeof panelOfficeCorrection==='function' && panelOfficeCorrection.busy) throw Error('انتظر اكتمال تصحيح الطلبية');
+    if(typeof window.XMLHttpRequest==='function' && officeDayConfirmed!==new Date(Date.now()+3*3600e3).toISOString().slice(0,10)) panelCancelOfficeDay();
     const _isBlock=isWhatsAppBlockFormat(rows);
     doImport._lastParser=_isBlock?'WhatsApp-Block':'Tabular';
     const newOrders=_isBlock?parseWhatsAppBlocks(rows):processOrders(rows);
@@ -4443,7 +4562,9 @@ function renderVendorsList(){
     // skip = اسم المجموعة اللي نبيها نستثنيها (نحسب عددها هي بالذات مقابل باقي المجموعات الفعّالة، لا مقابل نفسها)
     function vendorsApplyGroups(list, skip){
         let v=list;
-        if(skip!=='dup' && appState.dupFilter && appState.dupFilter!=='all') v=v.filter(x=>x.classification===appState.dupFilter);
+        // multi-select (مصطفى 2026-12-16): «a,b» = أي وحدة منهن (OR داخل المجموعة، AND ويه باقي المجموعات)
+        if(skip!=='dup' && appState.dupFilter && appState.dupFilter!=='all'){ const ds=appState.dupFilter.split(',');
+            v=v.filter(x=>ds.some(d=>d==='same_any' ? (x.classification==='same_no_add'||x.classification==='same_plus_add') : x.classification===d)); }
         // ماكو مكتب يختفي: officeStanceBucket تعطي كل مكتب خانة وحدة — واصل → "طلبيات طبيعية"،
         // وغير واصل → موقفه المسجّل أو "⬜ فارغ". فمجموع الكارتات = كل مكاتب الطلبية.
         if(skip!=='stance' && appState.stanceFilter && appState.stanceFilter.size) v=v.filter(x=>appState.stanceFilter.has(officeStanceBucket(x)));
@@ -4452,9 +4573,9 @@ function renderVendorsList(){
             else if(appState.phoneFilter==='without') v=v.filter(x=>!x.rep || !x.rep.phone);
         }
         if(skip!=='share'){
-            if(appState.shareFilter==='all-shared') v=v.filter(x=>x.shareLvl==='all');
-            else if(appState.shareFilter==='some-shared') v=v.filter(x=>x.shareLvl==='some');
-            else if(appState.shareFilter==='none-shared') v=v.filter(x=>x.shareLvl==='none');
+            const SL={'all-shared':'all','some-shared':'some','none-shared':'none'};
+            const ss=String(appState.shareFilter||'all').split(',').map(k=>SL[k]).filter(Boolean);
+            if(ss.length) v=v.filter(x=>ss.includes(x.shareLvl));
         }
         if(skip!=='at'){
             if(appState.atFilter && appState.atFilter.size) v=v.filter(x=>appState.atFilter.has(x.atLvl));
@@ -4487,6 +4608,7 @@ function renderVendorsList(){
     const forDupCnt=vendorsApplyGroups(baseVendors,'dup');
     const dfAll=document.getElementById('dfNormalCntAll'); if(dfAll) dfAll.textContent=forDupCnt.length;
     const dfS=document.getElementById('dfSameCnt'); if(dfS) dfS.textContent=forDupCnt.filter(v=>v.classification==='same_no_add').length;
+    const dfA=document.getElementById('dfAnyCnt'); if(dfA) dfA.textContent=forDupCnt.filter(v=>v.classification==='same_no_add'||v.classification==='same_plus_add').length;
     const dfP=document.getElementById('dfPlusCnt'); if(dfP) dfP.textContent=forDupCnt.filter(v=>v.classification==='same_plus_add').length;
     const dfNo=document.getElementById('dfNormalOnlyCnt'); if(dfNo) dfNo.textContent=forDupCnt.filter(v=>v.classification!=='same_no_add' && v.classification!=='same_plus_add').length;
 
@@ -4557,14 +4679,14 @@ function renderVendorsList(){
     }
     document.querySelectorAll('#statCards .stat-card').forEach(c=>c.classList.toggle('active',c.dataset.filter===appState.statFilter));
     document.querySelectorAll('#phoneFilterChips .phone-chip').forEach(c=>c.classList.toggle('on',c.dataset.pf===appState.phoneFilter));
-    document.querySelectorAll('#shareFilterChips .phone-chip').forEach(c=>c.classList.toggle('on',c.dataset.sf===appState.shareFilter));
+    document.querySelectorAll('#shareFilterChips .phone-chip').forEach(c=>c.classList.toggle('on',String(appState.shareFilter||'all').split(',').includes(c.dataset.sf)));
     // الكل = الـ atFilter Set فارغ، باقي الـ chips: مفعّل إذا داخل الـ Set
     document.querySelectorAll('#atFilterChips .phone-chip').forEach(c=>{
         const v=c.dataset.af;
         const isOn = (v==='all') ? (appState.atFilter.size===0) : appState.atFilter.has(v);
         c.classList.toggle('on', isOn);
     });
-    document.querySelectorAll('#dupFilterChips .phone-chip').forEach(c=>c.classList.toggle('on',c.dataset.df===appState.dupFilter));
+    document.querySelectorAll('#dupFilterChips .phone-chip').forEach(c=>c.classList.toggle('on',String(appState.dupFilter||'all').split(',').includes(c.dataset.df)));
 
     // ======== حفظ قائمة المكاتب الظاهرة (بعد الفلترة) لاستخدامها في "تحديد الكل الظاهر" ========
     appState._visibleVendorNames = vendors.map(v=>v.name);
@@ -5804,6 +5926,18 @@ function generateStanceFollowupFor(vendorName){
 window.generateStanceFollowupFor=generateStanceFollowupFor;
 
 // ---- بناء مصفوفة صور لمكتب واحد (Blobs جاهزة) ----
+// ---- نسخة الطلبية المرسلة (2026-12-12، تقرير الوصول — Codex REQ-2026-12-12-arrivals-scheduled-report r2 #1/#5) ----
+// نفس المواد اللي تنرسم بالصورة (orderSort(sendRows(...))) — الاسم + الكمية المكتوبة؛ مادة Check بلا رقم (أي وصول = مطابق).
+// تنحفظ بعنصر الطابور ويه snapId، والمرسل (main.py) يحفظها لمن يتأكد الإرسال. قراءة بس — ما تكتب ph_*.
+// شكل مختصر [الاسم، الكمية المكتوبة] — 'Check' = مادة Check (حجم النقل للوحة — Codex phase3 #3).
+// أكثر من Q_SNAP_MAX = بلا نسخة (null)، مو نسخة ناقصة بصمت (Codex phase3 #2).
+const Q_SNAP_MAX=3000;
+function qOrderItemsSnap(items){
+    const a=items||[];
+    if(a.length>Q_SNAP_MAX) return null;
+    return a.map(it=>[String(it.itemName||'').slice(0,200), it.isCheck ? 'Check' : String(it.requiredQty==null?'':it.requiredQty).slice(0,20), it.cv?.bal==null || String(it.cv?.bal).trim()==='' ? null : (Number.isFinite(Number(String(it.cv?.bal).replace(/,/g,''))) ? Number(String(it.cv?.bal).replace(/,/g,'')) : null)]);
+}
+function qSnapId(){ return 'o'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10); }
 async function buildImagesForVendor(vendorName){
     let orders=appState.orders.filter(o=>o.vendor===vendorName);
     if(!orders.length) return [];
@@ -5825,6 +5959,7 @@ async function buildImagesForVendor(vendorName){
         const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',0.92));
         blobs.push({blob,name:`${fileBase}_${idx+1}.jpg`});
     }
+    blobs.orderItems=qOrderItemsSnap(items);   // نفس قائمة الصور بالضبط (snapshot واحد للصورة والنسخة)
     return blobs;
 }
 
@@ -6100,7 +6235,8 @@ async function qBuildItems(ready, putImage, onStep){
                 ...(after ? {afterText:after} : {}), // ينرسل من main.py بعد الصور — متغيراته معبّاة لهذا المكتب
                 status: 'pending',
                 orderDate: date,
-                expiryNote: expiry
+                expiryNote: expiry,
+                ...(blobs.orderItems ? {snapId: qSnapId(), orderItems: blobs.orderItems} : {})   // نسخة الطلبية — تقرير الوصول (2026-12-12)
             });
         }catch(err){
             qLog(`  ❌ فشل: ${err.message}`);
@@ -6712,6 +6848,7 @@ const CHECK_COL_MAP = {
     mov30:   ['mov 30d','mov30','movement','حركة'],
     coverage:['coverage','تغطية'],
     decision:['decision','قرار','dec'],
+    returnInfo: ['return info'],
     reason:  ['reason','سبب']
 };
 
@@ -6762,7 +6899,7 @@ function checkProcessRows(rows){
         const coverage= get('coverage');
         const reason  = get('reason');
         const avail   = get('avail');
-        out.push({ product, vendor, qty, decision, expiry, date, coverage, reason, avail,
+        out.push({ product, vendor, qty, decision, expiry, date, coverage, reason, avail, returnInfo: get('returnInfo'),
                    accStock: get('accStock'), ref: get('ref'), status: get('status') });
     }
     return out;
@@ -7581,6 +7718,41 @@ function dtEffectiveStatus(r){
     return (isNaN(arr) || arr<=0) ? 'Not Arrived' : 'Matched';
 }
 function dtStatusLabel(r){ const st=dtEffectiveStatus(r); return DT_ITEM_STATUS_LABEL[st]||st; }
+// ---- «نوع المشكلة» لكل مادة واصلة (طلب مصطفى 2026-12-12 — تقرير الوصول المجدول، Codex REQ-2026-12-12-arrivals-scheduled-report r1/r2) ----
+// قراءة بس من دوال التطبيق نفسها — ماكو حساب جديد: وصل وخلص = dtSoldOutInfo (الصرف المصحّح Fake Sale) ·
+// إكسباير = dtSoExpiryNear أو Reason «Late Turnover» (Module90: التغطية تعبر الإكسباير) / «Near Expiry» ·
+// Overstock = Reason «Overstock» / «Zero Movement» · ناقص/زايد/غير مطلوب = dtEffectiveStatus (مادة Check أي وصول = مطابق) · No Match.
+// غير واصل أو منسوخ من مكتب مرتبط (isLinkedArrival) = بلا نوع.
+const DT_PROBLEM_KINDS=[   // الترتيب = ترتيب العرض
+    ['soldout','🔥 وصل وخلص','background:#ffedd5;color:#9a3412'],
+    ['expiry','⏳ إكسباير','background:#fee2e2;color:#991b1b'],
+    ['overstock','📦 Overstock','background:#ede9fe;color:#5b21b6'],
+    ['partial','🟠 ناقص','background:#fef3c7;color:#92400e'],
+    ['over','🔵 زايد','background:#dbeafe;color:#1e40af'],
+    ['notRequested','❔ غير مطلوب','background:#e5e7eb;color:#374151'],
+    ['noMatch','❓ مو بالنظام','background:#f1f5f9;color:#475569']];
+function dtProblemKinds(r){
+    if(!r || r.isLinkedArrival) return [];
+    const st=dtEffectiveStatus(r), arr=parseFloat(r.qtyArr);
+    if(!DT_ARRIVED_STATUSES.has(st) || !(arr>0)) return [];
+    const tags=String(r.reason||'').split(';').map(t=>t.trim().toLowerCase()).filter(Boolean), k=new Set();
+    if(dtSoldOutInfo(r).flag) k.add('soldout');
+    if(dtSoExpiryNear(r) || tags.some(t=>t.startsWith('late turnover') || t.includes('near expiry'))) k.add('expiry');
+    // «Zero Movement - Low Stock» = رصيد ≤2 وقراره Dispense (Module90:192) — مو Overstock (Codex phase2 #1)
+    if(tags.some(t=>t.startsWith('overstock') || (t.startsWith('zero movement') && !t.includes('low stock')))) k.add('overstock');
+    if(st==='Partial') k.add('partial');
+    if(st==='Over') k.add('over');
+    if(st==='Not Requested') k.add('notRequested');
+    if(dtIsNoMatch(r)) k.add('noMatch');
+    return DT_PROBLEM_KINDS.map(x=>x[0]).filter(x=>k.has(x));
+}
+function dtProblemKindsCellHTML(r){
+    const ks=dtProblemKinds(r);
+    if(!ks.length) return '<span class="text-gray-300">—</span>';
+    return ks.map(key=>{ const d=DT_PROBLEM_KINDS.find(x=>x[0]===key);
+        return `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full" style="${d[2]};white-space:nowrap;display:inline-block;margin:1px">${d[1]}</span>`; }).join('');
+}
+window.dtProblemKinds=dtProblemKinds;
 function dtStatusBg(r){
     const st=dtEffectiveStatus(r);
     return st==='Not Arrived' ? '#fee2e2' : st==='Partial' ? '#fef3c7' : st==='Over' ? '#dbeafe' : st==='Not Requested' ? '#e5e7eb' : '#dcfce7';
@@ -7904,6 +8076,28 @@ function dtLedgerTolerance(rows){
     // أقل من 20% (الماكرو انشغّل بنسبة أصغر): النسبة الحقيقية بين mx و mn — ناخذ النص
     return (mn<=0.20 ? (mx<mn ? (mx+mn)/2 : mx) : Math.max(0.20,mx))+1e-9;
 }
+function arrMarkerNorm(s){ return _matNorm(s).replace(/(?:\s*(?:@+|&&))+\s*$/, '').trim(); }
+function dtRematchMarkers(rows){
+    const norm=arrMarkerNorm;
+    const key=(office,item)=>_smNorm(office)+'|'+norm(item), orders=new Map(), arrivals=new Map();
+    (appState.ordersRaw||[]).forEach(o=>{
+        const k=key(o.vendor,o.itemName);
+        orders.set(k, orders.has(k)?null:o);
+    });
+    rows.forEach(r=>{ if(r.itemStatus==='Not Arrived') return; const k=key(r.office,r.item); arrivals.set(k,(arrivals.get(k)||0)+1); });
+    const matched=new Set();
+    const tol=dtLedgerTolerance(rows);
+    return rows.map(r=>{
+        if(r.itemStatus!=='Not Requested') return r;
+        const k=key(r.office,r.item), o=orders.get(k);
+        if(!o || arrivals.get(k)!==1 || _matNorm(o.itemName)===_matNorm(r.item)) return r;
+        const req=Number(o.xlQty), arr=parseFloat(r.qtyArr)||0;
+        if(o.isCheck || !Number.isFinite(req) || req<=0) return r;
+        matched.add(k);
+        return {...r, qtyReq:req, itemStatus:arr<=0?'Not Arrived':Math.abs(arr-req)/req<=tol?'Matched':arr<req?'Partial':'Over', markerOrderItem:o.itemName};
+    }).filter(r=>!(r.itemStatus==='Not Arrived' && matched.has(key(r.office,r.item))));
+}
+
 function dtApplySentLedger(rows){
     dtState.ledgerAdj=0; dtState.ledgerHidden=0;
     const L=appState.sentLedger||{}, idx=new Map();
@@ -7913,11 +8107,10 @@ function dtApplySentLedger(rows){
         Object.keys(it||{}).forEach(k=>{ const key=ok+'|'+k, was=idx.get(key); idx.set(key, was===undefined || (was && was[0]===it[k][0] && was[1]===it[k][1]) ? it[k] : null); });
     };
     Object.keys(L).forEach(v=>add(v,(L[v]||{}).items));                    // مؤشَّر «مرسل» → مثبَّت على لحظة الإرسال
-    sentLedgerBuild().forEach((b,v)=>{ if(!L[v]) add(v,b.items); });       // الباقي → إعداد السياسة الحالي بتبويب المكاتب
     if(!idx.size) return rows;
     const tol=dtLedgerTolerance(rows);
     return rows.filter(r=>{
-        const e=idx.get(_smNorm(r.office)+'|'+_matNorm(r.item)); if(!e) return true;
+        const e=idx.get(_smNorm(r.office)+'|'+_matNorm(r.markerOrderItem||r.item)); if(!e) return true;
         const xl=e[0], sent=e[1], arr=parseFloat(r.qtyArr)||0;
         if(parseFloat(r.qtyReq)!==xl) return true;
         if(sent<=0 && arr<=0){ dtState.ledgerHidden++; return false; }
@@ -7934,6 +8127,61 @@ function dtApplyOfficeLinks(rows){
 }
 window.dtApplyOfficeLinks=dtApplyOfficeLinks;
 
+// Legacy exports: Sheet3 flags are item-wide; ambiguous names are never guessed.
+function dtApplySheet3Movement(rows, records){
+    const rec=(records||[]).filter(r=>r && Array.isArray(r.rows) && r.rows.length)
+        .sort((a,b)=>String(b.importedAt||'').localeCompare(String(a.importedAt||'')))[0];
+    if(!rec) return rows;
+    const hm={}; (rec.headers||Object.keys(rec.rows[0]||{})).forEach(h=>{ hm[String(h).trim()]=h; });
+    if(!['Product Name (Trim)','Fake Sale Flag','Sold Qty'].every(h=>h in hm)) return rows;
+    const byName=new Map();
+    rec.rows.forEach(r=>{ const k=_matNorm(r[hm['Product Name (Trim)']]);
+        if(k) byName.set(k,byName.has(k)?null:r); });
+    rows.forEach(r=>{
+        if(r.hasFakeCol || r.fakeFlag) return;
+        const s=byName.get(_matNorm(r.item)); if(!s) return;
+        const flag=String(s[hm['Fake Sale Flag']]||'').trim().toUpperCase();
+        if(!flag || flag==='NA') return;
+        // Sheet3 V = total Sold Qty for the 100-day window; D (Moving Average) is never used here.
+        const soldQtyRaw=s[hm['Sold Qty']], soldQty=Number(String(soldQtyRaw??'').replace(/,/g,''));
+        if(flag.startsWith('FAKE')){
+            if(soldQtyRaw==null || String(soldQtyRaw).trim()==='' || !Number.isFinite(soldQty) || soldQty<0) return;
+            r.movement=soldQty/100*30;
+        }
+        r.hasFakeCol=true; r.fakeFlag=flag;
+    });
+    return rows;
+}
+// الديلفري يترك «Monthly Movement» = NA لبعض المواد → نكمّله من Sheet3: Moving Average (باليوم)×30،
+// وإذا العلم FAKE: Sold Qty/100×30 (نفس قاعدة dtApplySheet3Movement). اسم مكرّر = ما نخمّن.
+function dtMovMissing(v){ const s=String(v??'').trim(); return s==='' || !Number.isFinite(Number(s.replace(/,/g,''))); }
+function dtFillMissingMovementFrom(rows, records){
+    const miss=(rows||[]).filter(r=>dtMovMissing(r.movement));
+    if(!miss.length) return 0;
+    const rec=(records||[]).filter(r=>r && Array.isArray(r.rows) && r.rows.length)
+        .sort((a,b)=>String(b.importedAt||'').localeCompare(String(a.importedAt||'')))[0];
+    if(!rec) return 0;
+    const hm={}; (rec.headers||Object.keys(rec.rows[0]||{})).forEach(h=>{ hm[String(h).trim()]=h; });
+    if(!('Product Name (Trim)' in hm) || !('Moving Average' in hm)) return 0;
+    const byName=new Map();
+    rec.rows.forEach(s=>{ const k=_matNorm(s[hm['Product Name (Trim)']]); if(k) byName.set(k,byName.has(k)?null:s); });
+    const num=v=>{ const s=String(v??'').trim(); const n=Number(s.replace(/,/g,'')); return s!=='' && Number.isFinite(n) && n>=0 ? n : null; };
+    let n=0;
+    miss.forEach(r=>{
+        const s=byName.get(_matNorm(r.item)); if(!s) return;
+        const flag=('Fake Sale Flag' in hm) ? String(s[hm['Fake Sale Flag']]||'').trim().toUpperCase() : '';
+        const sold=('Sold Qty' in hm) ? num(s[hm['Sold Qty']]) : null, ma=num(s[hm['Moving Average']]);
+        const m = flag.startsWith('FAKE') && sold!=null ? sold/100*30 : ma!=null ? ma*30 : null;
+        if(m==null) return;
+        r.movement=Math.round(m); r.movFromSheet3=true; n++;
+    });
+    return n;
+}
+async function dtFillMissingMovement(rows){
+    if(!(rows||[]).some(r=>dtMovMissing(r.movement))) return 0;
+    const s3=await window.__excelStore.getSheets(['qt_Sheet3','Sheet3']);
+    return dtFillMissingMovementFrom(rows,[s3.qt_Sheet3,s3.Sheet3]);
+}
 async function dtLoadFromStore(){
     try{
         const rec = await window.__excelStore.getSheet('DeliveryReportMgmt');
@@ -7963,8 +8211,14 @@ async function dtLoadFromStore(){
                         : (r['Monthly Movement']===undefined?'':r['Monthly Movement'])
             }));
             // العمود موجود بس ولا علم (شيت 3 ما انقرا بالتحليل) → «راجع» ترجع للقاعدة القديمة، مو تختفي
+            if(dtState.data.some(r=>!r.hasFakeCol && !r.fakeFlag)){
+                const s3=await window.__excelStore.getSheets(['qt_Sheet3','Sheet3']);
+                dtApplySheet3Movement(dtState.data.filter((r,i)=>rec.rows[i]['Fake Flag']===undefined),[s3.qt_Sheet3,s3.Sheet3]);
+            }
+            // صرف شهري فارغ/NA بالديلفري (مصطفى 2026-12-17) → من Sheet3 (Procurement Planning)
+            try{ await dtFillMissingMovement(dtState.data); }catch(e){ console.warn('dtFillMissingMovement', e); }
             dtFakeDataPresent = dtState.data.some(r=>r.fakeFlag && r.fakeFlag!=='NA');
-            dtState.data = dtApplySentLedger(dtState.data); // قبل روابط المكاتب وحالة المكتب — يبنون على الحالة المصحَّحة
+            dtState.data = dtApplySentLedger(dtRematchMarkers(dtState.data)); // قبل روابط المكاتب وحالة المكتب
             dtState.data = (appState.officeLinks||[]).length
                 ? dtApplyOfficeLinks(dtState.data)          // يتضمّن dtRecomputeOfficeStatus داخله
                 : dtRecomputeOfficeStatus(dtState.data);    // بلا روابط، لازم ينندى لحاله
@@ -8552,6 +8806,7 @@ function dtRenderTable(){
         <td class="p-2 text-center" style="white-space:nowrap">${dtSoldOutQtyCellHTML(r)}</td>
         <td class="p-2 text-xs" style="max-width:180px">${dtOtherOfficesHTML(r)}</td>
         <td class="p-2 text-center"><span class="text-xs font-bold px-2 py-0.5 rounded-full" style="${DT_ITEM_STATUS_CLASS[dtEffectiveStatus(r)]||''}">${dtStatusLabel(r)}</span></td>
+        <td class="p-2 text-center" style="min-width:110px">${dtProblemKindsCellHTML(r)}</td>
         <td class="p-2 text-center text-xs font-bold" style="${r.isLinkedArrival?linkedStyle:'color:'+(dispenseOk?'#15803d':'#dc2626')}"${linkedTitle}>${r.dispense||'—'}</td>
         <td class="p-2 text-xs" style="direction:rtl">${r.reason||'—'}</td>
         <td class="p-2 text-center text-xs">${dtStanceCellHTML(r)}</td>
@@ -10183,32 +10438,133 @@ const DT_SO_TOGGLES={
 };
 // 📬 ملخص الوصول للوحة (تنبيه الوصول الجديد + تقرير «وصل وخلص» اليومي — قرار مصطفى 2026-12-05):
 // نفس حقول التبويب (الحالة المصحَّحة · طُلب/وصل · الإكسباير · السبب) بلا حساب جديد. الأسطر المنسوخة من روابط المكاتب تنشال (تكرار).
-function dtArrivalDigest(){
+// ---- 📬 تقرير الوصول من أسطر Check (طلب مصطفى 2026-12-12؛ خطة Codex REQ-2026-12-12-arrivals-scheduled-report r2) ----
+// لكل مكتب: آخر نسخة طلبية انرسلت فعلاً (snaps من اللوحة = sent_orders بالمرسل) ← أسطر Check لنفس المكتب من يوم إرساله
+// (يوم بغداد — تاريخ Check بلا ساعة) ← لكل مادة: شكد طلبنا · شكد وصل · نوع المشكلة. المكاتب اللي ما انرسلت ما تدخل
+// (النسخة نفسها = بعد فلاتر المكاتب). الصرف = Real Movement المصحّح من تبويب الوصول إذا المادة بيه، وإلا Mov 30d مال Check.
+// قراءة بس — ما يكتب ph_*. التقسيم للأقسام باللوحة (arr_report.sections).
+const ARR_TOL=0.10;   // نفس سماحية ماكرو الوصول الافتراضية (Matched ضمن ±10%)
+function arrDayKey(v){
+    const s=String(v==null?'':v).trim(); let m;
+    if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+    if((m=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/))) return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+    return '';
+}
+function arrBaghdadDay(iso){ const t=Date.parse(iso); return isNaN(t) ? '' : new Date(t+3*3600e3).toISOString().slice(0,10); }
+function arrNum(v){ const x=parseFloat(String(v==null?'':v).replace(/,/g,'')); return isNaN(x)?null:x; }
+function arrCheckKinds(rows){
+    const k=new Set();
+    // نفس قواعد dtProblemKinds (Codex phase4 #2): Reason ينقسم tags بـ«;»، والإكسباير القريب من التاريخ نفسه (dtSoExpiryNear)
+    rows.forEach(c=>{ const tags=String(c.reason||'').split(';').map(t=>t.trim().toLowerCase()).filter(Boolean), dec=String(c.dec||'').toLowerCase();
+        if(dtSoExpiryNear({expiry:c.expiry}) || tags.some(t=>t.startsWith('late turnover') || t.includes('near expiry'))) k.add('expiry');
+        if(tags.some(t=>t.startsWith('overstock') || (t.startsWith('zero movement') && !t.includes('low stock')))) k.add('overstock');
+        if(dec.includes('no match') || tags.some(t=>t.includes('not in'))) k.add('noMatch'); });
+    return k;
+}
+// gen = Set أسماء المواد العامة (_matNorm) — تنشال من المطلوب والواصل (مصطفى 2026-12-13)؛ null = ما ينشال شي
+function arrExpiryQty(rows, item, expiry){
+    let day=arrDayKey(expiry); const key=_matNorm(item), s=String(expiry||'').trim();
+    if(!key) return null;
+    if(!day && /^\d{5}(\.\d+)?$/.test(s)) day=new Date(Math.round((Number(s)-25569)*864e5)).toISOString().slice(0,10);
+    if(!day){
+        const m=s.match(/^(\d{4})[-/](\d{1,2})$/), n=s.match(/^(\d{1,2})[-/](\d{4})$/);
+        const ym=m ? m[1]+'-'+m[2].padStart(2,'0') : n ? n[2]+'-'+n[1].padStart(2,'0') : '';
+        const days=new Set((rows||[]).filter(r=>_matNorm(r.item)===key && ym && r.day.startsWith(ym+'-')).map(r=>r.day));
+        if(days.size!==1) return null; day=[...days][0];
+    }
+    const matches=(rows||[]).filter(r=>_matNorm(r.item)===key && r.day===day);
+    if(!matches.length || matches.some(r=>r.qty==null || !Number.isFinite(r.qty) || r.qty<0)) return null;
+    return matches.reduce((sum,r)=>sum+r.qty,0);
+}
+function arrCheckReport(snaps, checkRows, movMap, nowIso, gen, expiryRows){
+    const latest=new Map();
+    (snaps||[]).forEach(sn=>{ if(!sn || !sn.office || !Array.isArray(sn.items)) return; const k=_matNorm(sn.office), o=latest.get(k);
+        if(!o || String(sn.sentAt)>String(o.sentAt)) latest.set(k, sn); });
+    const byOffice=new Map();
+    (checkRows||[]).forEach(c=>{ const k=_matNorm(c.vendor); if(!latest.has(k)) return;
+        // من اليوم اللي بعد الإرسال (مصطفى 2026-12-13: يرسل عصراً بعد الدوام — نفس اليوم مو من هالطلبية)
+        const day=arrDayKey(c.date); if(!day || day<=arrBaghdadDay(latest.get(k).sentAt)) return;
+        if(!byOffice.has(k)) byOffice.set(k, new Map()); const m=byOffice.get(k), ik=_matNorm(c.product);
+        if(!ik || (gen && gen.has(ik))) return; if(!m.has(ik)) m.set(ik, []); m.get(ik).push(Object.assign({_day:day}, c)); });
+    const rows=[], offices=[];
+    latest.forEach((sn, k)=>{
+        const req=new Map(); sn.items.forEach(it=>{ if(Array.isArray(it) && it[0] && !(gen && gen.has(_matNorm(it[0])))) req.set(_matNorm(it[0]), it); });
+        const got=byOffice.get(k)||new Map();
+        // Exact names win; marker fallback only with one order name and one arrival name.
+        const rn=new Map(), gn=new Map(), matchedReq=new Map();
+        req.forEach((it,ik)=>{ const n=arrMarkerNorm(ik); rn.set(n,rn.has(n)?null:ik); });
+        got.forEach((cs,ik)=>{ const n=arrMarkerNorm(ik); gn.set(n,gn.has(n)?null:ik); });
+        got.forEach((cs,ik)=>{
+            const n=arrMarkerNorm(ik), rk=req.has(ik)?ik:(gn.get(n)===ik?rn.get(n):null);
+            if(rk) matchedReq.set(ik,rk);
+        });
+        // واصل = مطلوبة ووصلها كمية موجبة؛ غير الواصل = باقي المطلوب (الناقص يبقى بقسمه — RES plan-sched F6)
+        const pos=new Set(); got.forEach((cs, ik)=>{ if(cs.reduce((a,c)=>a+(arrNum(c.qty)||0),0)>0 && matchedReq.has(ik)) pos.add(matchedReq.get(ik)); });
+        const notArr=[]; req.forEach((it, ik)=>{ if(!pos.has(ik)) notArr.push(String(it[0]).slice(0,200)); });
+        notArr.sort();
+        offices.push({office:String(sn.office).slice(0,120), snapId:String(sn.snapId||'').slice(0,40), sentAt:String(sn.sentAt||'').slice(0,40),
+            items:req.size, arrived:req.size-notArr.length, notArrN:notArr.length, notArr:notArr.slice(0,300)});
+        got.forEach((cs, ik)=>{
+            const arr=cs.reduce((a,c)=>a+(arrNum(c.qty)||0),0); if(!(arr>0)) return;
+            const last=cs.slice().sort((a,b)=>a._day<b._day?-1:a._day>b._day?1:0)[cs.length-1];
+            const kinds=arrCheckKinds(cs), r=req.get(matchedReq.get(ik)), isCheck=!!(r && r[1]==='Check'), reqN=r && !isCheck ? arrNum(r[1]) : null;
+            if(!r) kinds.add('notRequested');
+            else if(!isCheck && reqN>0){ if(arr<reqN*(1-ARR_TOL)) kinds.add('partial'); else if(arr>reqN*(1+ARR_TOL)) kinds.add('over'); }
+            const stock=arrNum(last.total), mv=movMap && movMap.has(ik) ? arrNum(movMap.get(ik)) : arrNum(last.mov30);
+            let cov=null;
+            if(!kinds.has('noMatch') && stock!=null){ const bal=Math.max(0,stock), day=(mv||0)/30;
+                if(day>0){ cov=bal/day; if(cov<=DT_SOLDOUT_COV_DAYS) kinds.add('soldout'); }
+                else if(bal<=DT_SOLDOUT_PCT_NOMOV*arr) kinds.add('soldout'); }
+            rows.push({office:String(sn.office).slice(0,120), item:String(last.product||'').slice(0,200), snapId:String(sn.snapId||'').slice(0,40),
+                req:r ? String(r[1]).slice(0,20) : '', reqN, arr, balOrder:r ? arrNum(r[2]) : null, bal:stock, mov:mv, cov:cov==null?null:Math.round(cov),
+                auditStatus:String(last.dec||last.decision||'').slice(0,60), auditReturn:auditParseReturn(last.ret),
+                expiry:String(last.expiry||'').slice(0,40), expiryQty:expiryRows ? arrExpiryQty(expiryRows,last.product,last.expiry) : null, reason:String(last.reason||'').slice(0,160), day:last._day,
+                kinds:DT_PROBLEM_KINDS.map(x=>x[0]).filter(x=>kinds.has(x))});
+        });
+    });
+    return {v:1, at:nowIso||new Date().toISOString(), offices:offices.slice(0,1500), rows:rows.slice(0,6000)};
+}
+// الصرف المصحّح لكل مادة من تبويب الوصول (Real Movement — Fake Sale) — Codex arrivals r2 #3
+function arrMovMap(){ const m=new Map(); (dtState.data||[]).forEach(r=>{ const k=_matNorm(r.item); if(k && !m.has(k) && r.movement!=='' && r.movement!=null) m.set(k, r.movement); }); return m; }
+window.arrCheckReport=arrCheckReport; window.arrMovMap=arrMovMap;
+
+function arrGeneralSet(mvRows){   // أسماء المواد العامة من تصنيف تبويب الحركة؛ مو محمّل = null
+    if(!Array.isArray(mvRows)) return null;
+    const s=new Set(); mvRows.forEach(m=>{ if(m && (m.cat==='general' || m.cat==='generalBonus')) s.add(_matNorm(m.name)); }); return s;
+}
+function dtArrivalDigest(expiryRows){
     const S=(v,n)=>String(v==null?'':v).slice(0,n||120), N=v=>{ const x=parseFloat(String(v).replace(/,/g,'')); return isNaN(x)?null:x; };
     // «الرصيد كان ← صار» (طلب مصطفى 2026-12-05): كان = رصيد المنصور وقت الطلبية (CompareSheet «Mansour Bal» = o.cv.bal،
     // لكل مادة مو لكل مكتب)، صار = Check Total Stock هسه. طلبية بلا cv (ملف قديم) = ماكو «كان».
     const balAtOrder=new Map();
     (appState.ordersRaw||[]).forEach(o=>{ if(o && o.cv){ const k=_matNorm(o.itemName); if(!balAtOrder.has(k)) balAtOrder.set(k, N(o.cv.bal)); } });
     const BO=r=>{ const k=_matNorm(r.item); return balAtOrder.has(k) ? balAtOrder.get(k) : null; };
+    // المواد العامة (Odoo «General» + «General / bouns» — مصطفى 2026-12-13: مو ضمن اهتمامه هسه) تنشال من التنبيهات
+    // والتقارير بس (التبويب ما يتغيّر). المصدر = تصنيف تبويب الحركة (mvCat)؛ مو محمّل = ما ينشال شي (genKnown:false).
+    const mvR=(typeof window!=='undefined' && window.__mvState) ? window.__mvState.rows : null, gen=arrGeneralSet(mvR)||new Set();
+    let genOut=0;
+    const isGen=r=>{ if(gen.has(_matNorm(r.item))){ genOut++; return true; } return false; };
     const arrivals=[];
     (dtState.data||[]).forEach(r=>{
         if(r.isLinkedArrival || arrivals.length>=3000) return;
         const st=dtEffectiveStatus(r), arr=N(r.qtyArr);
-        if(!DT_ARRIVED_STATUSES.has(st) || !(arr>0)) return;
+        if(!DT_ARRIVED_STATUSES.has(st) || !(arr>0) || isGen(r)) return;
         arrivals.push({office:S(r.office), item:S(r.item), st, label:DT_ITEM_STATUS_LABEL[st]||st, req:N(r.qtyReq), reqText:S(dtQtyReqText(r),20), arr,
+            auditStatus:S(r.dispense,60), auditReturn:auditParseReturn(r.returnInfo),
             keep:N(r.keepQty), ret:N(r.returnQty), retInfo:S(r.returnInfo,200), // Keep/Return Qty + Return Info (سطره الثاني = سبب الإرجاع) — كارت «يحتاج إرجاع» = returnQty>0
-            mov:N(r.movement), bal:dtIsNoMatch(r)?null:N(r.checkTotalStock), noMatch:dtIsNoMatch(r), balOrder:BO(r), expiry:S(r.expiry,60), near:dtSoExpiryNear(r)||'', reason:S(r.reason,200)});
+            mov:N(r.movement), bal:dtIsNoMatch(r)?null:N(r.checkTotalStock), noMatch:dtIsNoMatch(r), balOrder:BO(r), expiry:S(r.expiry,60), near:dtSoExpiryNear(r)||'', reason:S(r.reason,200),
+            expiryQty:expiryRows ? arrExpiryQty(expiryRows,r.item,r.expiry) : null, kinds:dtProblemKinds(r)});   // «نوع المشكلة» (2026-12-12) — نفس عمود التبويب
     });
     // تفاصيل التنبيه (طلب مصطفى 2026-12-05): جان مطلوب كذا · صرف شهري · هدف الأيام اللي انحسب بيه التعزيز
     // sug = الكمية الفعلية اللي تنرسل (التعديل اليدوي إذا موجود — dtSoldOutQty)، auto = المقترح المحسوب (RES returns-r3 #1)
-    const soldOut=dtSoBaseRows().slice(0,3000).map(r=>{ const s=dtSoldOutInfo(r), q=dtSoldOutQty(r);
+    const soldOut=dtSoBaseRows().filter(r=>!isGen(r)).slice(0,3000).map(r=>{ const s=dtSoldOutInfo(r), q=dtSoldOutQty(r);
         return {office:S(r.office), item:S(r.item), arr:N(r.qtyArr), req:N(r.qtyReq), reqText:S(dtQtyReqText(r),20),
             mov:N(r.movement), days:s.noMov?null:dtSoCovDays(s), sug:N(q.qty), edited:!!q.edited, auto:N(q.sug),
             tgt:s.noMov?null:dtTargetDays(r),
             // «شكد بقى» + الصرف المضخّم (طلب مصطفى 2026-12-05): الرصيد الحالي، والخام إذا الصرف مصحّح، وشارة «راجع» نفسها مال التبويب
-            st:dtEffectiveStatus(r), bal:N(r.checkTotalStock), balOrder:BO(r), movRaw:dtMovementCorrected(r)?N(r.movementRaw):null, fake:dtSoReviewIsFake(r),
+            st:dtEffectiveStatus(r), bal:N(r.checkTotalStock), balOrder:BO(r), expiry:S(r.expiry,60), expiryQty:expiryRows ? arrExpiryQty(expiryRows,r.item,r.expiry) : null, movRaw:dtMovementCorrected(r)?N(r.movementRaw):null, fake:dtSoReviewIsFake(r),
             rev:S(dtSoldOutReview(r)||'',160)}; });
-    return {v:1, at:new Date().toISOString(), rows:(dtState.data||[]).length, arrivals, soldOut};
+    return {v:1, at:new Date().toISOString(), rows:(dtState.data||[]).length, arrivals, soldOut, genKnown:Array.isArray(mvR), genOut};
 }
 function dtSoBaseRows(){
     if(!dtState.data || !dtState.data.length) return [];
@@ -11537,6 +11893,7 @@ window.qsFindSheet=qsFindSheet;
 window.qsStoreSheet=qsStoreSheet;
 window.qsReadAoaRaw=qsReadAoaRaw;
 window.qsShowStamp=qsShowStamp;
+window.syncStampText=syncStampText;   // 2026-12-12: الكوتات/الحركة/أسعار النت (IIFE ثانية) تناديها — بلاها «syncStampText is not defined» (tests/iife-scope)
 
 // ===== مزامنة حسب التبويب — نافذة بأسماء التبويبات: الملف ينقرا مرة وحدة، وكل تبويب مؤشَّر يمر بـqsRunOnWb بنفس opts مال زر ⚡ ماله.
 // [مفتاح qsTabs, اسم التبويب, الشيت] بترتيب التنفيذ · مفتاح null = تبويب بلا شيت خاص (ينعرض رمادي) · البونصات قبل أسعار النت لأنها تسحبها وياها
@@ -11761,6 +12118,13 @@ function panelBridgeShow(msg, color){
     const el=document.getElementById('panelBridgeStatus'); if(!el) return;
     el.textContent=msg+' · '+fmtDateTime(new Date().toISOString()); el.style.color=color||'#374151';
 }
+// «⚙️ اللوحة» (2026-12-10، Codex RES-2026-12-10-rebuild-plan + fast-macros): رابط عادي لصفحة اللوحة — بلا توكن بالرابط
+// (صفحة اللوحة تتذكر رمزها بنفسها)، noopener، وما يشغّل شي. المنفذ من الربط إذا موجود، وإلا 8766 الافتراضي.
+function panelOpenLinkSync(){
+    linkedXlGet('panel').then(c=>{ const a=document.getElementById('panelOpenLink'), m=c && /^http:\/\/127\.0\.0\.1:\d{2,5}$/.exec(c.url||'');
+        if(a && m) a.href=m[0]+'/'; }, ()=>{});
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', panelOpenLinkSync); else panelOpenLinkSync();
 async function panelBridgePair(){
     const code=prompt('رمز ربط المنصور من لوحة التحكم (باللوحة: «ربط المنصور»):');
     if(!code || !code.trim()) return;
@@ -11772,7 +12136,7 @@ async function panelBridgePair(){
         if(r.status===401){ showToast('❌ الرمز غلط'); return; }
         if(!r.ok) throw new Error('HTTP '+r.status);
     }catch(e){ showToast('❌ اللوحة ما ترد — شغّلها أول ('+e.message+')'); return; }
-    await linkedXlPut('panel', cfg);
+    await linkedXlPut('panel', cfg); panelOpenLinkSync();
     showToast('✅ انربط المنصور ويه لوحة التحكم'); panelBridgeShow('🔗 مربوط باللوحة','#15803d');
 }
 async function panelBridgeStamps(){
@@ -11795,6 +12159,7 @@ async function panelBridgeTick(){
     panelBridgeTick.busy=true;
     try{
         const cfg=await linkedXlGet('panel');
+        window.__panelOfficesCfg=cfg;
         if(!cfg || !cfg.token){ panelBridgeTick.state='unpaired'; return; }
         let req;
         try{ const r=await fetch(cfg.url+'/bridge/next',{headers:{'X-Bridge-Token':cfg.token,'X-Bridge-Client':PANEL_CID},cache:'no-store'});
@@ -11857,8 +12222,18 @@ async function panelBridgeRun(cfg, req){
         await linkedXlPut('panelLast', {req_id:req.req_id, cid:PANEL_CID, results, at:new Date().toISOString()});
         // 📬 ملخص الوصول يروح ويه النتيجة بس (ما ينحفظ بـpanelLast) — اللوحة تقارنه بالفحص السابق وتنبّه بالجديد
         let sendRes=results;
-        if(results.delivery && results.delivery.ok){ try{ sendRes=Object.assign({}, results, {delivery:Object.assign({}, results.delivery, {digest:dtArrivalDigest()})});
+        let expiryRows=null;
+        if((results.delivery?.ok || results.audit?.ok) && window.__expLossRows){ try{ expiryRows=await window.__expLossRows(); }catch(e){ console.error('expiry export',e); } }
+        if(results.delivery && results.delivery.ok){ try{ sendRes=Object.assign({}, results, {delivery:Object.assign({}, results.delivery, {digest:dtArrivalDigest(expiryRows)})});
             if(JSON.stringify(sendRes).length>3e6) sendRes=results; }catch(e){ sendRes=results; console.error('dtArrivalDigest', e); } }
+        // 📬 تقرير الوصول من Check (2026-12-12): بعد مزامنة Check ناجحة — نسخ الطلبيات المرسلة من اللوحة ← التقرير يرجع ويه النتيجة
+        if(results.audit && results.audit.ok && window.__auditIDB && window.arrCheckReport){ try{
+            const r=await fetch(cfg.url+'/bridge/snaps',{headers:{'X-Bridge-Token':cfg.token,'X-Bridge-Client':cid},cache:'no-store'});
+            if(r.ok){ const j=await r.json(), rows=await window.__auditIDB.get(window.__auditIDB.KEY);
+                const rep=window.arrCheckReport(j.snaps||[], Array.isArray(rows)?rows:[], window.arrMovMap(), undefined, arrGeneralSet(window.__mvState && window.__mvState.rows), expiryRows);
+                const withRep=Object.assign({}, sendRes, {audit:Object.assign({}, sendRes.audit||results.audit, {arrReport:rep})});
+                if(JSON.stringify(withRep).length<=3e6) sendRes=withRep; }
+        }catch(e){ console.error('arrCheckReport', e); } }
         // المحاولة الأخيرة بلا الملخص — الملخص ما يضيّع نتيجة المزامنة أبد
         for(let i=0;i<3 && !(await post('/bridge/result',{results:i<2?sendRes:results})); i++) await new Promise(r=>setTimeout(r,2000));
         const okN=out.filter(x=>x.ok).length;
@@ -12044,6 +12419,11 @@ async function psBuild(cfg, s, post, prog){
         if(!queueData.length) return fail('ما انبنى ولا مكتب'+(failed.length ? ' — '+failed[0].vendor+': '+failed[0].reason : ''));
         const date=document.getElementById('orderDateInput').value||new Date().toISOString().slice(0,10);
         await prog('📝 اللوحة تكتب queue.json…');
+        // حد /bridge/send/result باللوحة 12MB: النسخ (تقرير الوصول) تنشال قبل ما تكسر بناء الطابور — الإرسال أهم (Codex phase3 #3)
+        if(new TextEncoder().encode(JSON.stringify({items:queueData, noPhone, failed, sendSkipped})).length > 11*1024*1024){
+            queueData.forEach(q=>{ delete q.snapId; delete q.orderItems; });
+            await prog('⚠️ الطابور كبير — بلا نسخ الطلبيات لتقرير الوصول هالمرة');
+        }
         // الرد ممكن يضيع بعد ما اللوحة كتبت — نعيد نفس النتيجة (اللوحة ترجّع نفس الجواب بلا كتابة ثانية)
         let r=null;
         for(let i=0;i<4 && !r;i++){ if(i) await new Promise(z=>setTimeout(z,2000)); r=await post('/bridge/send/result',{ok:true, data:{items:queueData, noPhone, failed, sendSkipped, orderDate:date}}); }
@@ -12055,15 +12435,55 @@ async function psBuild(cfg, s, post, prog){
         panelBridgeShow(`📤 اللوحة كتبت الطابور: ${queueData.length} مكتب`+(marked ? ` · ${marked} تعلّم مرسل` : ''), '#15803d');
     }finally{ appState.isBuildingQueue=false; }
 }
+// 👁️ معاينة التعزيز/بيان الموقف من اللوحة (مصطفى 15/12، المرحلة 1): نفس دوال v8 بالضبط، بس قراءة —
+// كل كتابة ph_* تنحجب ونسخ سجلات التعزيز بالذاكرة ترجع مثل ما چانت (dtBoostPrune ممكن يحذف منها). لا طابور، لا رقم مندوب.
+function psMsgPreview(args){
+    if(!dtState.data || !dtState.data.length) throw new Error('بيانات متابعة الوصول مو محمّلة بالمنصور — افتح تبويب الوصول');
+    const kind=args && args.messageKind;
+    if(kind!=='additional' && kind!=='status') throw new Error('نوع معاينة مو معروف');
+    const SP=Storage.prototype, set0=SP.setItem, rm0=SP.removeItem; let blocked=0;
+    const guard=fn=>function(k){ if(String(k).startsWith('ph_')){ blocked++; return; } return fn.apply(this, arguments); };
+    dtBoostStore(); dtBoostRounds();
+    const b0=_dtBoost, r0=_dtBoostRounds;
+    _dtBoost=JSON.parse(JSON.stringify(b0)); _dtBoostRounds=JSON.parse(JSON.stringify(r0));
+    SP.setItem=guard(set0); SP.removeItem=guard(rm0);
+    try{
+        const n=new Date(), today=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+        if(kind==='additional'){
+            const c=dtAddCollect();
+            return {messageKind:kind, date:today, blockedWrites:blocked, noPhone:c.noPhone, skippedReview:c.skippedReview, officesOff:c.officesOff,
+                offices:c.ready.map(o=>({office:o.office, repName:o.rep.name||'', items:o.items.map(it=>({item:it.itemName, qty:it.requiredQtyNum})),
+                    text:dtAddBuildText(o.office, o.items, today)}))};
+        }
+        const mode=['current','visible','selected'].includes(args.mode) ? args.mode : 'visible';
+        let iso=String(args.orderDate||'');
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)){ try{ iso=localStorage.getItem(DT_WA_DATE_KEY)||''; }catch(_){ iso=''; } }
+        const offices=[], skippedArrived=[], noPhone=[], skippedStance=[];
+        dtOfficesForPrint(mode).forEach(name=>{
+            const el=dtWaEligibility(name);
+            if(!el.ok){ skippedArrived.push({office:name, reason:el.reason}); return; }
+            // مصطفى 2026-12-16: بيان الموقف بس للي «بدون موقف»؛ «لا يوجد جواب» ياخذها (هو بالضبط اللي ما جاوب)
+            const st=(typeof dtGetStance==='function') ? dtGetStance({office:name}) : '';
+            if(st && st!=='no_answer'){ skippedStance.push({office:name, stance:OFFICE_STANCE_LABEL[st]||st}); return; }
+            const rep=(typeof getRepForVendorFuzzy==='function') ? getRepForVendorFuzzy(name) : null;
+            if(!(rep && rep.phone)){ noPhone.push(name); return; }
+            offices.push({office:name, repName:rep.name||'', phone:String(rep.phone).replace(/\D/g,''), count:el.count, text:dtWaBuildMessage(iso, el.count, name)});
+        });
+        return {messageKind:kind, mode, orderDate:iso||today, blockedWrites:blocked, offices, skippedArrived, noPhone, skippedStance};
+    }finally{ SP.setItem=set0; SP.removeItem=rm0; _dtBoost=b0; _dtBoostRounds=r0; }
+}
+
 async function panelSendRun(cfg, s){
     if(!s || !s.req_id || s.leased) return;   // نافذة ثانية ماسكة الطلب
-    if((s.kind==='build' || s.kind==='ghpush') && linkedXlSyncVstock.busy) return;   // مزامنة شغّالة — البناء/الرفع ينتظر الضربة الجاية
+    if((s.kind==='build' || s.kind==='ghpush' || s.kind==='correct') && linkedXlSyncVstock.busy) return;   // مزامنة شغّالة — البناء/الرفع ينتظر الضربة الجاية
     const H={'X-Bridge-Token':cfg.token,'X-Bridge-Client':PANEL_CID,'Content-Type':'application/json'};
     const post=(p,b)=>fetch(cfg.url+p,{method:'POST',headers:H,body:JSON.stringify(Object.assign({req_id:s.req_id},b))})
         .then(r=>r.ok ? r.json().catch(()=>({})) : null, ()=>null);
     // الرفع يحجز المزامنة قبل أول await (مثل panelBridgeRun) — مزامنة تبدي بنص انتظار picked ترفع خليط (Codex RES-…-panel-ghpush #1)
-    const holdBusy=s.kind==='ghpush';
+    const holdBusy=s.kind==='ghpush'||s.kind==='correct';
     if(holdBusy) linkedXlSyncVstock.busy=true;
+    const wasInert=document.body.inert;
+    if(s.kind==='correct'){ panelOfficeCorrection.busy=true; document.body.inert=true; }
     try{
     if(!(await post('/bridge/send/status',{state:'picked'}))) return;
     const prog=msg=>post('/bridge/send/status',{state:'progress', msg});
@@ -12077,13 +12497,15 @@ async function panelSendRun(cfg, s){
             return await post('/bridge/send/result',{ok:!!ok, data:ok?{msg, orders, sheets, gzMB}:{error:msg}});
         }
         let data;
-        if(s.kind==='state') data=await psState();
+        if(s.kind==='correct') data=await panelOfficeCorrection(s.args||{});
+        else if(s.kind==='state') data=await psState();
         else if(s.kind==='apply'){ const warn=await psApply((s.args && s.args.changes) || {}); data=await psState(); data.warn=warn; }
         else if(s.kind==='archive') data=archiveDigest();   // 🗂️ مقارنة الأرشيف — قراءة بس
+        else if(s.kind==='msgpreview') data=psMsgPreview(s.args||{});   // 👁️ معاينة تعزيز/بيان موقف — قراءة بس
         else return await post('/bridge/send/result',{ok:false, data:{error:'طلب مو معروف'}});
         await post('/bridge/send/result',{ok:true, data});
     }catch(e){ console.error('panel send', e); await post('/bridge/send/result',{ok:false, data:{error:String(e && e.message || e)}}); }
-    }finally{ if(holdBusy) linkedXlSyncVstock.busy=false; }   // الحجز مالنا بس (انأخذ وهو false)
+    }finally{ if(holdBusy) linkedXlSyncVstock.busy=false; if(s.kind==='correct'){ panelOfficeCorrection.busy=false;document.body.inert=wasInert; } }   // الحجز مالنا بس (انأخذ وهو false)
 }
 setInterval(panelBridgeTick, 5000);
 setTimeout(panelBridgeTick, 1500);   // أول ضربة بعد الفتح مباشرة
@@ -12170,6 +12592,7 @@ window.onload=async()=>{
         document.getElementById('quotaShareTab').style.display=tab==='quotaShare'?'block':'none';
         document.getElementById('tuffahXferTab').style.display=tab==='tuffahXfer'?'block':'none';
         document.getElementById('repliesStudyTab').style.display=tab==='repliesStudy'?'block':'none';
+        document.getElementById('sharedItemsTab').style.display=tab==='sharedItems'?'block':'none';
         if(tab==='dashboard') window.dbRender && window.dbRender();
         else if(window.dbUpdateBell) setTimeout(window.dbUpdateBell, 0);   // 🔔 بالهيدر — بعد ما التبويب يرسم
         if(tab==='global'){ renderGlobalView(); gvNetEnsure(); }
@@ -12189,6 +12612,7 @@ window.onload=async()=>{
         if(tab==='quotaShare') window.qhRender && window.qhRender();
         if(tab==='tuffahXfer') window.tfxRender && window.tfxRender();
         if(tab==='repliesStudy') window.rsRender && window.rsRender();
+        if(tab==='sharedItems') window.exclSharedOpen && window.exclSharedOpen();
     }));
 
     ['copyAsTextBtnTop','copyAsTextBtnBottom'].forEach(id=>document.getElementById(id).onclick=()=>sendAction('copy'));
@@ -12308,13 +12732,20 @@ window.onload=async()=>{
         updateQueueCounter(); renderVendorsList();
         showToast(`✅ تم تحديد ${slice.length} مكتب من أصل ${visible.length}`);
     };
+    // multi-select chips (مصطفى 2026-12-16): «الكل» يمسح؛ غيره يتبدّل on/off؛ ماكو شي = الكل
+    function chipMulti(cur, v){
+        if(v==='all') return 'all';
+        const s=new Set(!cur || cur==='all' ? [] : String(cur).split(','));
+        s.has(v) ? s.delete(v) : s.add(v);
+        return s.size ? [...s].join(',') : 'all';
+    }
     // ======== chips فلتر المشاركة ========
     document.querySelectorAll('#shareFilterChips .phone-chip').forEach(chip=>{
-        chip.addEventListener('click',()=>{ appState.shareFilter=chip.dataset.sf; renderVendorsList(); });
+        chip.addEventListener('click',()=>{ appState.shareFilter=chipMulti(appState.shareFilter, chip.dataset.sf); renderVendorsList(); });
     });
     // ======== chips فلتر تكرار الطلبية ========
     document.querySelectorAll('#dupFilterChips .phone-chip').forEach(chip=>{
-        chip.addEventListener('click',()=>{ appState.dupFilter=chip.dataset.df; renderVendorsList(); });
+        chip.addEventListener('click',()=>{ appState.dupFilter=chipMulti(appState.dupFilter, chip.dataset.df); renderVendorsList(); });
     });
     // ======== Splitter بين عمود المكاتب والطلبية ========
     // 2026-10-19: مقبض ظاهر + لمس (pointer) + كيبورد ← →. نفس المفتاح ph_sidebar_w. الطلبية ما تنزل تحت MAIN_MIN،
@@ -12379,9 +12810,9 @@ window.onload=async()=>{
                 appState.filters.officeStatus.delete(v);
                 document.querySelectorAll('#officeStatusMultiselect .multiselect-option').forEach(o=>{ if(o.textContent.trim()===String(v).trim()){ const cb=o.querySelector('input'); if(cb) cb.checked=false; } });
                 renderVendorsList(); }}));
-            if(appState.shareFilter && appState.shareFilter!=='all'){ n++; a.push({l:chipText(`#shareFilterChips [data-sf="${E(appState.shareFilter)}"]`), f:()=>q('#shareFilterChips [data-sf="all"]').click()}); }
+            if(appState.shareFilter && appState.shareFilter!=='all') appState.shareFilter.split(',').forEach(v=>{ n++; a.push({l:chipText(`#shareFilterChips [data-sf="${E(v)}"]`), f:()=>{ const c=q(`#shareFilterChips [data-sf="${E(v)}"]`); if(c) c.click(); }}); });
             appState.atFilter.forEach(v=>{ n++; a.push({l:chipText(`#atFilterChips [data-af="${E(v)}"]`), f:()=>{ const c=q(`#atFilterChips [data-af="${E(v)}"]`); if(c) c.click(); }}); });
-            if(appState.dupFilter && appState.dupFilter!=='all'){ n++; a.push({l:chipText(`#dupFilterChips [data-df="${E(appState.dupFilter)}"]`), f:()=>q('#dupFilterChips [data-df="all"]').click()}); }
+            if(appState.dupFilter && appState.dupFilter!=='all') appState.dupFilter.split(',').forEach(v=>{ n++; a.push({l:chipText(`#dupFilterChips [data-df="${E(v)}"]`), f:()=>{ const c=q(`#dupFilterChips [data-df="${E(v)}"]`); if(c) c.click(); }}); });
             appState.stanceFilter.forEach(v=>{ n++; const c=q(`#stanceFilterChips [data-stf="${E(v)}"]`);
                 a.push({l:'موقف: '+(c && c.lastElementChild ? c.lastElementChild.textContent.trim() : v), f:()=>{ const c2=q(`#stanceFilterChips [data-stf="${E(v)}"]`); if(c2) c2.click(); }}); });
             acts=a.map(x=>x.f);
@@ -14849,6 +15280,7 @@ window.onload=async()=>{
         if(!keep && !ret && !exp){ return {keep:'', ret:s, exp:''}; }
         return {keep, ret, exp};
     }
+    window.auditParseReturn = auditParseReturn; // dtArrivalDigest/arrCheckReport خارج onload (14/12 كسر الـdigest)
     // استخرج GAP1 و GAP2 من حقل Available
     function auditParseAvail(str){
         const s=String(str||'');
@@ -15462,8 +15894,9 @@ window.onload=async()=>{
             findSheet: wb=>qsFindSheet(wb,'comparesheet'),
             onFound: async (wb, sheetName)=>{
                 const aoa=qsReadAoaRaw(wb, sheetName);
+                const officeDay=typeof window.XMLHttpRequest==='function'?panelCancelOfficeDay():null;
                 await qsStoreSheet('CompareSheet', aoa);
-                doImport(aoa);
+                doImport(aoa,officeDay);
                 computeOtherVendors(appState.orders);
                 saveToStorage();
                 renderVendorsList();
@@ -18484,6 +18917,7 @@ window.onload=async()=>{
         const checkedBoxes=Array.from(document.querySelectorAll('#syncSheetsCheckboxList input.sync-sheet-chk:checked'));
         if(!checkedBoxes.length){ alert('⚠️ لم تختر أي sheet'); return; }
         const selected=checkedBoxes.map(c=>c.dataset.sname);
+        const officeDay=selected.some(n=>String(n).toLowerCase()==='comparesheet') && typeof window.XMLHttpRequest==='function'?panelCancelOfficeDay():null;
 
         const status=document.getElementById('syncExcelStatus');
         status.innerHTML='<div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm"><i class="fas fa-spinner fa-spin ml-1"></i> جاري الاستيراد...</div>';
@@ -18549,7 +18983,7 @@ window.onload=async()=>{
         if(ordersAoa){
             try{
                 syncLog(`🔄 إعادة بناء الطلبيات من ${ordersSource}...`);
-                doImport(ordersAoa);
+                doImport(ordersAoa,officeDay);
                 ordersRebuilt=appState.orders.length;
                 computeOtherVendors(appState.orders);
                 appState.queuedVendors.clear();
@@ -19348,7 +19782,7 @@ window.onload=async()=>{
         saveToStorage();
         applyExcludeFilter();
         renderVendorsList();
-        renderExclListTable();
+        renderExclListTable(); renderExclShared();
         showToast('↩ تم إلغاء الاستثناء — المادة رجعت تظهر');
     };
 
@@ -19367,7 +19801,7 @@ window.onload=async()=>{
         renderExclListTable();
         document.getElementById('exclMaterialInput').value='';
         _exclVendorSet.clear();
-        renderExclVendorChips();
+        renderExclVendorChips(); renderExclShared();
         showToast(added?`✅ استُثنيت المادة من ${added} مكتب`:'⚠️ كل الأزواج مستثناة أصلاً');
     }
 
@@ -19390,6 +19824,145 @@ window.onload=async()=>{
         if(e.key==='Enter'){ e.preventDefault(); document.getElementById('exclAddVendorBtn').click(); }
     });
     document.getElementById('exclCommitBtn').onclick=commitExclusion;
+
+    // ======== المواد المشتركة: مادة بأكثر من مكتب (Sheet2 + الطلبيات الخام) — المطابقة بنفس مفاتيح isExcluded (_matNorm × _smNorm) ========
+    let _exclShared=[];
+    async function buildExclShared(){
+        const groups=new Map(); // matKey → {material, vend: Map(vKey → name), co}
+        // التصنيف (أدوية/عامة) من عمود Category — Sheet2 إذا بيه، وإلا Sheet3 بالاسم (نفس catOf بالكوتات)
+        const catKey=c=>{ const x=String(c||'').toLowerCase(); return x.includes('general')?'general':x.includes('drug')?'drugs':''; };
+        const cat3=new Map();
+        try{
+            // نفس qtLoad: Sheet3 ينحفظ كـqt_Sheet3 (الكوتات) أو Sheet3 — الأحدث اللي بيه العمودين
+            const all3=window.__excelStore ? await window.__excelStore.getSheets(['qt_Sheet3','Sheet3']) : {};
+            const lc=h=>String(h).trim().toLowerCase();
+            const hdr=r=>r.headers||Object.keys(r.rows[0]||{});
+            const s3=[all3['qt_Sheet3'], all3['Sheet3']].filter(r=>r && Array.isArray(r.rows) && r.rows.length
+                    && hdr(r).some(h=>lc(h)==='product name (trim)') && hdr(r).some(h=>lc(h)==='category'))
+                .sort((x,y)=>String(y.importedAt||'').localeCompare(String(x.importedAt||'')))[0];
+            if(s3){
+                const nk=hdr(s3).find(h=>lc(h)==='product name (trim)');
+                const ck=hdr(s3).find(h=>lc(h)==='category');
+                if(ck) s3.rows.forEach(r=>{ const k=_matNorm(r[nk]), c=catKey(r[ck]); if(k&&c&&!cat3.has(k)) cat3.set(k,c); });
+            }
+        }catch(e){ console.warn('المواد المشتركة: Sheet3', e); }
+        const add=(m,v,co,cat)=>{
+            m=String(m||'').trim(); v=String(v||'').trim();
+            const mk=_matNorm(m), vk=_smNorm(v); if(!mk||!vk) return;
+            let g=groups.get(mk); if(!g) groups.set(mk, g={material:m, vend:new Map()});
+            if(!g.vend.has(vk)) g.vend.set(vk, v);
+            co=String(co||'').trim(); if(co && !g.co) g.co=co;
+            cat=catKey(cat); if(cat && !g.cat) g.cat=cat;
+        };
+        try{
+            if(window.__excelStore){
+                const sh=await window.__excelStore.getSheet('Sheet2');
+                if(sh && sh.rows && sh.rows.length){
+                    const vk=sh.headers.find(h=>String(h).toLowerCase()==='vendor')||sh.headers[2];
+                    const pk=sh.headers.find(h=>['product','product name','clean name with trim'].includes(String(h).toLowerCase()))||sh.headers[0];
+                    const ck=sh.headers.find(h=>String(h).trim().toLowerCase()==='company');
+                    const gk=sh.headers.find(h=>String(h).trim().toLowerCase()==='category');
+                    sh.rows.forEach(r=>add(r[pk], r[vk], ck?r[ck]:'', gk?r[gk]:''));
+                }
+            }
+        }catch(e){ console.warn('المواد المشتركة: Sheet2', e); }
+        (appState.ordersRaw||[]).forEach(o=>add(o.itemName, o.vendor));
+        _exclShared=Array.from(groups.values()).filter(g=>g.vend.size>1)
+            .map(g=>({material:g.material, company:g.co||'', cat:g.cat||cat3.get(_matNorm(g.material))||'', vendors:Array.from(g.vend.values()).sort((a,b)=>a.localeCompare(b,'ar'))}))
+            .sort((a,b)=>a.material.localeCompare(b.material,'ar'));
+    }
+    function _exShFill(id, vals, label){
+        const el=document.getElementById(id), cur=el.value;
+        el.innerHTML=`<option value="">${label}</option>`+vals.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+        if(vals.includes(cur)) el.value=cur;
+    }
+    window.exclSharedOpen=async function(){
+        _exShBind();
+        await buildExclShared();
+        _exShFill('exclShCompany', [...new Set(_exclShared.map(g=>g.company).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar')), 'كل الشركات');
+        _exShFill('exclShOffice', [...new Set(_exclShared.flatMap(g=>g.vendors))].sort((a,b)=>a.localeCompare(b,'ar')), 'كل المكاتب');
+        renderExclShared();
+    };
+    function renderExclShared(){
+        const cont=document.getElementById('exclSharedTable'); if(!cont) return;
+        if(!_exclShared.length){ cont.innerHTML='<div class="text-xs text-gray-400 p-3">ماكو مواد مشتركة (أو الإكسل ما محمّل)</div>'; return; }
+        const q=_matNorm(document.getElementById('exclShSearch').value);
+        const ct=document.getElementById('exclShCat').value, co=document.getElementById('exclShCompany').value, of=document.getElementById('exclShOffice').value, st=document.getElementById('exclShStatus').value;
+        let rows=_exclShared.map(g=>{ const act=g.vendors.filter(v=>!isExcluded(g.material,v)).length; return {g, act}; })
+            .filter(({g,act})=>(!q || _matNorm(g.material).includes(q))
+                && (!ct || g.cat===ct)
+                && (!co || g.company===co)
+                && (!of || g.vendors.includes(of))
+                && (!st || (st==='multi'?act>1 : st==='done'?act<g.vendors.length : act===g.vendors.length)));
+        const total=rows.length, CAP=400; rows=rows.slice(0,CAP);
+        const th='class="p-2 text-right border border-gray-200"';
+        const body=rows.map(({g,act},i)=>{
+            const chips=g.vendors.map(v=>{
+                const ex=isExcluded(g.material,v), hl=of && v===of ? 'box-shadow:0 0 0 2px #0369a1;' : '';
+                return `<span style="display:inline-flex;align-items:center;gap:4px;margin:2px;border-radius:14px;padding:2px 8px;font-size:11px;font-weight:700;${hl}${ex?'background:rgba(255,59,48,0.1);color:#c0271b;border:1px solid rgba(255,59,48,0.35);text-decoration:line-through':'background:#ecfdf5;color:#047857;border:1px solid #a7f3d0'}">
+                    <span class="exsh-t" data-m="${escapeHtml(g.material)}" data-v="${escapeHtml(v)}" style="cursor:pointer" title="${ex?'مستثناة — اضغط للرجوع':'اضغط للاستثناء'}">${ex?'🚫 ':''}${escapeHtml(v)}</span>
+                    ${ex?'':`<span class="exsh-k" data-m="${escapeHtml(g.material)}" data-v="${escapeHtml(v)}" style="cursor:pointer" title="خلّي هذا المكتب بس واستثنِ الباقين">⭐</span>`}
+                </span>`;
+            }).join('');
+            return `<tr><td class="p-2 border border-gray-200 text-center text-gray-500">${i+1}</td>
+                <td class="p-2 border border-gray-200 font-bold" style="white-space:nowrap">${escapeHtml(g.material)}</td>
+                <td class="p-2 border border-gray-200">${escapeHtml(g.company||'—')}</td>
+                <td class="p-2 border border-gray-200">${chips}</td>
+                <td class="p-2 border border-gray-200 text-center font-bold ${act>1?'text-orange-600':'text-green-700'}">${act}/${g.vendors.length}</td></tr>`;
+        }).join('');
+        cont.innerHTML=`<div class="text-[11px] text-gray-500 p-1">${total} مادة${total>CAP?` — معروض أول ${CAP}، ضيّق الفلتر`:''}</div>
+            <table class="w-full text-xs border-collapse"><thead class="bg-gray-100 sticky top-0"><tr>
+            <th ${th} style="width:40px">#</th><th ${th}>المادة</th><th ${th}>الشركة</th><th ${th}>المكاتب</th><th ${th} style="width:60px">فعّال</th></tr></thead><tbody>${body}</tbody></table>`;
+    }
+    function exclSharedRefresh(){
+        saveToStorage();
+        applyExcludeFilter();
+        renderVendorsList();
+        if(appState.selectedVendor) renderItemsTable(appState.orders.filter(o=>o.vendor===appState.selectedVendor));
+        if(typeof renderGlobalView==='function') renderGlobalView();
+        renderExclListTable();
+        renderExclShared();
+    }
+    function _exShBind(){
+    if(_exShBind.done) return; _exShBind.done=true;
+    document.getElementById('exclShSearch').addEventListener('input',()=>{ clearTimeout(window._exShT); window._exShT=setTimeout(renderExclShared,200); });
+    ['exclShCompany','exclShOffice','exclShStatus','exclShCat'].forEach(id=>document.getElementById(id).addEventListener('change',renderExclShared));
+    document.getElementById('exclShReset').addEventListener('click',()=>{ ['exclShSearch','exclShCompany','exclShOffice','exclShStatus'].forEach(id=>document.getElementById(id).value=''); document.getElementById('exclShCat').value='drugs'; renderExclShared(); });
+    document.getElementById('exclSharedTable').addEventListener('click',e=>{
+        const t=e.target.closest('.exsh-t'), k=e.target.closest('.exsh-k');
+        if(t){
+            const m=t.dataset.m, v=t.dataset.v;
+            if(isExcluded(m,v)){
+                const before=appState.excludeList.length;
+                appState.excludeList=appState.excludeList.filter(x=>!(_matNorm(x.material)===_matNorm(m)&&_smNorm(x.vendor)===_smNorm(v)));
+                exclSharedRefresh();
+                showToast(before!==appState.excludeList.length?`↩ "${m}" رجعت لـ"${v}"`:'⚠️ ما لگيت الاستثناء');
+            }else{
+                const entry={material:m, vendor:v, addedAt:new Date().toISOString()};
+                appState.excludeList.push(entry); exclSharedRefresh();
+                showUndoToast(`✅ استُثنيت "${m}" من "${v}" — إذا أكو كشف رصيد بالطابور أعد بناءه`, ()=>{
+                    const i=appState.excludeList.indexOf(entry);
+                    if(i<0){ showToast('⚠️ الاستثناء تغيّر — ما رجعت شي'); return false; }
+                    appState.excludeList.splice(i,1); exclSharedRefresh();
+                });
+            }
+        }else if(k){
+            const m=k.dataset.m, keep=k.dataset.v;
+            const g=_exclShared.find(x=>_matNorm(x.material)===_matNorm(m)); if(!g) return;
+            const targets=g.vendors.filter(v=>_smNorm(v)!==_smNorm(keep) && !isExcluded(m,v));
+            if(!targets.length){ showToast('⚠️ الباقين مستثنين أصلاً'); return; }
+            if(!confirm(`"${m}"\nيبقى بس: ${keep}\nينستثنى من (${targets.length}):\n• ${targets.join('\n• ')}\n\nتختفي من كشف الرصيد والطلبية/الإرسال لهاي المكاتب.`)) return;
+            const now=new Date().toISOString();
+            const added=targets.map(v=>({material:m, vendor:v, addedAt:now}));
+            appState.excludeList.push(...added); exclSharedRefresh();
+            showUndoToast(`✅ "${m}" صارت لـ"${keep}" بس (${added.length} استثناء) — إذا أكو كشف رصيد بالطابور أعد بناءه`, ()=>{
+                const left=added.filter(en=>appState.excludeList.includes(en));
+                if(!left.length){ showToast('⚠️ الاستثناءات تغيّرت — ما رجعت شي'); return false; }
+                appState.excludeList=appState.excludeList.filter(en=>!added.includes(en)); exclSharedRefresh();
+            });
+        }
+    });
+    }
 
     // ============================================================
     // ========== OFFICE LINKS (متابعة الوصول — نفس المكتب باسمين) ==========
@@ -21203,6 +21776,15 @@ window.onload=async()=>{
         return Math.max(0,Math.round(eff-proj));
     }
 
+    // Export the same per-lot projection shown by the expiry tab; no Check Return Qty inference.
+    function expLossExport(rows){
+        return rows.map(r=>({item:r.A, day:r._expDate ? [r._expDate.getFullYear(),String(r._expDate.getMonth()+1).padStart(2,'0'),String(r._expDate.getDate()).padStart(2,'0')].join('-') : '',
+            qty:r._expDate && ['G','M','L'].every(k=>String(r[k]).trim()!=='' && Number.isFinite(Number(String(r[k]).replace(/,/g,'')))) ? computeExpLoss(r) : null}));
+    }
+    window.__expLossRows=async function(){
+        if(!await loadExpiryData()) return null;
+        return expLossExport(expState.data);
+    };
     function expRenderTable(list){
         const body=document.getElementById('expBody');
         if(!list.length){
@@ -23733,6 +24315,10 @@ function oloPickParts(own, same, isActive, linked, nActive){
         });
     }
     function oloSort(list){
+        if(os.sort==='many' || os.sort==='few'){   // عدد أصناف طلبية المكتب (مصطفى 2026-12-16) — ما يحتاج سجل الشراء
+            const m=os.sort==='many' ? -1 : 1;
+            return list.map((v,i)=>({v,i})).sort((a,b)=>((a.v.count||0)-(b.v.count||0))*m || a.i-b.i).map(o=>o.v);
+        }
         if(!os.sort || !ready()) return list;
         const key=v=>{ const r=oloFor(v.name); return r ? r.days : null; };
         const mul=os.sort==='old' ? -1 : 1;
@@ -23797,7 +24383,7 @@ function oloPickParts(own, same, isActive, linked, nActive){
             r.months.forEach((m,j)=>v['m'+j]=m.orders ? m.orders+' / '+m.items : '—');
             return {v, bg:LV[r.level].pdf, fg:{office:LV[r.level].fg}};
         });
-        const f=[]; if(os.minDays!=null) f.push('أكثر من '+os.minDays+' يوم'); if(os.unlinked) f.push('ما مربوط'); if(os.sort) f.push(os.sort==='old' ? 'الأقدم أولاً' : 'الأحدث أولاً');
+        const f=[]; if(os.minDays!=null) f.push('أكثر من '+os.minDays+' يوم'); if(os.unlinked) f.push('ما مربوط'); if(os.sort) f.push({old:'الأقدم أولاً', new:'الأحدث أولاً', many:'الأكثر أصنافاً', few:'الأقل أصنافاً'}[os.sort]||os.sort);
         if(window.ovdFilterText && window.ovdFilterText()) f.push(window.ovdFilterText());
         await window.dtPdfGrouped({ title:'Mansoor Pharmacy Report — آخر وصول المكاتب', cols, groups:[['offices', items]], fileName:'office_last_arrival',
             note:'كل شهر: طلبيات / أصناف · سجل الشراء لحد '+fmtD(os.asOf)+(f.length ? ' · '+f.join(' · ') : ''),
@@ -25458,6 +26044,16 @@ function oloPickParts(own, same, isActive, linked, nActive){
     // stock on hand alone: no need, no quota quantity, no price. Scope = the quick buttons' (checked @ · drugs + drugs bonus + Special) inside the
     // current filters; the chosen card is ignored, so one click prints both lists whatever card is on.
     const PDF_SH_G=[['openExp','🔓 فتح الحصص — تكسبر'], ['openCov','🔓 فتح الحصص — تغطيتها عالية'], ['ration','🔒 تحصيص المواد']];
+    // 2026-12-19: exactly the rows shown — every filter of the tab incl. the selected card, in the table's sort; grouped by share state
+    async function qtPdfView(V){
+        const rows=pdfRows(V, ()=>true, '');
+        if(!rows) return;
+        // one list in the table's order (grouping by state would break the chosen sort); the row tint shows the share state
+        const groups=[['المواد الظاهرة', rows.map((r, i)=>({bg:SH[r.sh] ? SH[r.sh][2] : '#ffffff', v:{n:String(i+1), name:r.name, vendor:r.act.map(shortOff).join('، '), monthly:fmtN(r.monthly), total:fmtN(r.total), cov:pdfDays(r.cov), share:r.share>0 ? fmtN(r.share) : '', exp:r.arr ? fmtDay(r.arr.e)+' · '+fmtN(r.expDays)+' يوم' : ''}}))]];
+        const title='Mansoor Pharmacy Report — الحصص (الظاهر بالفلاتر)';
+        await pdfRun({title, note:pdfNote(V, `${fmtN(rows.length)} مادة حسب الفلاتر الظاهرة`, title),
+            cols:[...PDF_SHARE, {key:'exp', label:'آخر اكسباير', w:34, rtl:1}], groups, groupPerPage:false, bandText:(t, n)=>t+'  —  '+fmtN(n)+' مادة', fileName:'quota_shares_view'}, Math.ceil(rows.length/16));
+    }
     async function qtPdfShare(V){
         const cats=new Set(quickF('open').cats);
         const rows=pdfRows(V, r=>r.at && cats.has(r.cat) && PDF_SH_G.some(g=>g[0]===r.sh), 'مفحوصة تحتاج فتح حصة أو تحصيص ', ()=>{ view(V); return sortRows(V, filtered(V, 'card')); });
@@ -25512,7 +26108,7 @@ function oloPickParts(own, same, isActive, linked, nActive){
     }
 
     // global handlers: the cuts tab keeps its qt* names, the shares tab gets the same set as qh* — each bound to its own view
-    const F={ Pdf:qtPdf, PdfShare:qtPdfShare, ShareExcel:qtShareExcel, Quick:qtQuick, Render:qtRender, Sync:qtSync, SetFilter:qtSetFilter, Search:qtSearch,
+    const F={ Pdf:qtPdf, PdfShare:qtPdfShare, PdfView:qtPdfView, ShareExcel:qtShareExcel, Quick:qtQuick, Render:qtRender, Sync:qtSync, SetFilter:qtSetFilter, Search:qtSearch,
         ToggleCat:qtToggleCat, Card:qtCard, Sort:qtSort, Page:qtPage, Panel:qtPanel, PanelSearch:qtPanelSearch, PickIdx:qtPickIdx, PanelClear:qtPanelClear,
         Edit:qtEdit, EditReset:qtEditReset, NeedEdit:qtNeedEdit, NeedReset:qtNeedReset, DaysEdit:qtDaysEdit, DaysReset:qtDaysReset, DiscEdit:qtDiscEdit, DiscReset:qtDiscReset, SetCfg:qtSetCfg, Preset:qtPreset, ClearFilters:qtClearFilters, Restore:qtRestore, Exclude:qtExclude,
         Unexclude:qtUnexclude, ExportExcel:qtExportExcel, ExportClose:qtExportClose, ExportPick:qtExportPick, ExportAll:qtExportAll, ExportRun:qtExportRun,
@@ -27027,6 +27623,7 @@ function tfxSimplePass(c, s){
                                         <th class="p-2 text-center" title="كمية التصبيرة للمواد الخالصة: الصرف اليومي × هدف الأيام من «سياسة التغطية والهدف» بتبويب المكاتب (مفحوص @ / غير مفحوص) − الرصيد — قابلة للتعديل، والأزرق = معدَّلة يدوياً">الكمية المطلوبة</th>
                                         <th class="p-2 text-right" title="نفس المادة موجودة بمكاتب ثانية بمتابعة الوصول — أخضر = وصلت منه، رمادي = ما وصلت">مكاتب أخرى</th>
                                         <th class="p-2 text-center dt-th" data-col="itemStatus"><span class="dt-th-sort" style="cursor:pointer" title="ترتيب">حالة المادة <i class="fas fa-sort" style="font-size:9px"></i></span> <span class="dt-th-filter" style="cursor:pointer" title="فلتر"><i class="fas fa-filter" style="font-size:9px"></i></span></th>
+                                        <th class="p-2 text-center" style="min-width:110px" title="نوع المشكلة للمادة الواصلة: 🔥 وصل وخلص · ⏳ إكسباير (قريب أو Late Turnover) · 📦 Overstock · 🟠 ناقص · 🔵 زايد · ❔ غير مطلوب · ❓ مو بالنظام">نوع المشكلة</th>
                                         <th class="p-2 text-center dt-th" data-col="dispense"><span class="dt-th-sort" style="cursor:pointer" title="ترتيب">Dispense <i class="fas fa-sort" style="font-size:9px"></i></span> <span class="dt-th-filter" style="cursor:pointer" title="فلتر"><i class="fas fa-filter" style="font-size:9px"></i></span></th>
                                         <th class="p-2 text-right dt-th" data-col="reason" style="min-width:160px"><span class="dt-th-sort" style="cursor:pointer" title="ترتيب">السبب <i class="fas fa-sort" style="font-size:9px"></i></span> <span class="dt-th-filter" style="cursor:pointer" title="فلتر"><i class="fas fa-filter" style="font-size:9px"></i></span></th>
                                         <th class="p-2 text-center dt-th" data-col="stance" style="min-width:140px"><span class="dt-th-sort" style="cursor:pointer" title="ترتيب">موقف المندوب <i class="fas fa-sort" style="font-size:9px"></i></span> <span class="dt-th-filter" style="cursor:pointer" title="فلتر"><i class="fas fa-filter" style="font-size:9px"></i></span></th>
@@ -27719,6 +28316,7 @@ function tfxSimplePass(c, s){
             <div class="flex gap-2 flex-wrap">
                 <button type="button" onclick="qhSync()" class="ios-btn text-white px-3 py-2 text-xs font-bold" style="background:#6b21a8" title="نفس مزامنة تبويب القطع — اختر ملف Excel، تتحدث بيانات التبويبين"><i class="fas fa-bolt ml-1"></i>⚡ مزامنة</button>
                 <button type="button" onclick="qhPdfShare()" class="ios-btn text-xs px-3 py-2 font-bold" style="background:rgba(107,33,168,0.1);color:#6b21a8" title="PDF الحصص — قرارات الحصص بس، حسب الستوك الحالي (بدون احتياج ولا كمية كوتة ولا سعر): قائمة «فتح الحصص» ثم قائمة «تحصيص المواد»، كل قائمة تبدي بصفحة. مفحوص @ · أدوية + أدوية بونص + أخرى (Special) ضمن فلاتر هذا التبويب — الكارت المختار ما ينحسب والمستثناة ما تدخل"><i class="fas fa-print ml-1"></i>PDF الحصص</button>
+                <button type="button" onclick="qhPdfView()" class="ios-btn text-xs px-3 py-2 font-bold" style="background:rgba(107,33,168,0.1);color:#6b21a8" title="PDF بالمواد الظاهرة بالضبط — كل فلاتر التبويب مع الكارت المختار وبنفس الفرز (المستثناة ما تدخل)"><i class="fas fa-print ml-1"></i>PDF الظاهر</button>
                 <button type="button" onclick="qhShareExcel()" class="ios-btn text-xs px-3 py-2 font-bold" style="background:rgba(22,163,74,0.12);color:#15803d" title="Excel بالمواد حسب فلاتر هذا التبويب (الكارت ما ينحسب، والمستثناة ما تدخل) — شيت لكل قرار: تحتاج فتح حصة · حصة تبقى · كل المحصصة · تتحصص. أول عمودين: المادة و External ID"><i class="fas fa-file-excel ml-1"></i>Excel دراسة الحصص</button>
                 <button type="button" onclick="qhRestore()" class="ios-btn text-xs px-3 py-2 font-bold" style="background:rgba(255,59,48,0.08);border:1px solid rgba(255,59,48,0.3);color:#dc2626" title="يرجّع عتبات دراسة الحصص وفلاتر وفرز هذا التبويب مثل الأصل"><i class="fas fa-undo ml-1"></i>↺ استعادة الأصل</button>
             </div>
@@ -28036,6 +28634,32 @@ function tfxSimplePass(c, s){
                 </table>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- 🔀 المواد المشتركة — مادة بأكثر من مكتب (Sheet2 + الطلبيات)، استثناء (مادة × مكتب) بضغطة -->
+<div id="sharedItemsTab" class="tab-content hidden">
+    <div class="ios-card p-4">
+        <div class="mb-2"><h2 class="text-lg font-black">🔀 المواد المشتركة</h2>
+            <p class="text-xs text-gray-500">كل مادة إلها أكثر من مكتب بالإكسل — حتى لو مو مطلوبة اليوم. اضغط اسم المكتب = استثناء/رجوع · ⭐ = خلّي هذا المكتب بس</p></div>
+        <div class="flex flex-wrap gap-2 mb-2">
+            <input type="text" id="exclShSearch" placeholder="🔍 اسم المادة..." class="ios-input flex-1 min-w-[180px] text-sm">
+            <select id="exclShCompany" class="ios-input text-sm min-w-[160px]"><option value="">كل الشركات</option></select>
+            <select id="exclShOffice" class="ios-input text-sm min-w-[160px]"><option value="">كل المكاتب</option></select>
+            <select id="exclShStatus" class="ios-input text-sm">
+                <option value="">كل الحالات</option>
+                <option value="multi">بعدها بأكثر من مكتب فعّال</option>
+                <option value="done">بيها استثناء</option>
+                <option value="none">بلا أي استثناء</option>
+            </select>
+            <select id="exclShCat" class="ios-input text-sm">
+                <option value="drugs">💊 أدوية بس</option>
+                <option value="">أدوية + عامة</option>
+                <option value="general">🧴 عامة بس</option>
+            </select>
+            <button id="exclShReset" class="ios-btn bg-gray-200 px-3 py-2 text-sm font-bold">↺ مسح الفلاتر</button>
+        </div>
+        <div id="exclSharedTable" class="overflow-auto border-2 border-gray-200 rounded-lg" style="max-height:70vh"></div>
     </div>
 </div>
 
