@@ -1576,9 +1576,7 @@
                     <div class="flex items-center gap-1.5 flex-wrap mt-1">
                         <select id="oloSort" class="ios-input text-xs" style="width:auto;padding:2px 4px" onchange="oloSet('sort',this.value)"><option value="">ترتيب: الافتراضي</option><option value="old">الأقدم وصولاً أولاً</option><option value="new">الأحدث وصولاً أولاً</option><option value="many">الأكثر أصنافاً أولاً</option><option value="few">الأقل أصنافاً أولاً</option></select>
                         <button type="button" class="ios-btn bg-[#c2410c] text-white px-2 py-1 text-xs" onclick="oloExportPDF()" title="PDF مستقل للمكاتب الظاهرة — ما إله علاقة بالإرسال"><i class="fas fa-file-pdf ml-1"></i> PDF آخر وصول</button>
-                        <select id="ovdFilterSel" class="ios-input text-xs" style="width:auto;padding:2px 4px" onchange="ovdSet(this.value)" title="الحكم على المكتب من شيت الديلفري: طلبت شنو ووصل شنو"><option value="">⚖️ الحكم: الكل</option><option value="ok">🟢 فوق المعتاد</option><option value="over">🟠 يزيّد</option><option value="honest">🟡 صادق بس ناقص</option><option value="avg">🔵 ضمن المعتاد</option><option value="few">❔ عيّنة صغيرة</option><option value="short">🟤 دون المعتاد / مقصّر</option><option value="zero">⚫ ما جاب ولا شي</option><option value="liar">🔴 كذاب</option><option value="promise">🕓 وعد ما وفى</option><option value="block">⛔ بلوك هسه (حالة)</option><option value="own">🟣 على كيفه (ترانزيت)</option><option value="norep">⚪ بلا رقم مندوب</option><option value="none">— ماكو حكم</option></select>
                     </div>
-                    <div id="ovdTagBar" class="flex items-center gap-1 flex-wrap mt-1"></div>
                     <div id="oloStatus" class="text-[10px] text-gray-500 mt-1"></div>
                 </div>
                 <!-- ======== درج الفلاتر (2026-10-19): مشاركة/الفحص @/التكرار/الموقف منقولة لـ<dialog> بنفس الـids — المستمعين والعدّادات ما تغيّرت.
@@ -1704,7 +1702,6 @@
                 </div>
                 <hr class="my-3">
                 <div id="oloDetail" class="hidden mb-3"></div>
-                <div id="ovdDetail" class="hidden mb-3"></div>
                 <div class="flex flex-wrap gap-2 mb-3">
                     <input type="text" id="itemSearch" placeholder="🔍 بحث مادة" class="ios-input w-36 text-sm">
                     <select id="reqFilter" class="ios-input text-sm w-auto"><option value="">الكمية</option><option value=">">أكبر من</option><option value="<">أصغر من</option><option value="=">يساوي</option><option value="check">Check</option></select>
@@ -4556,7 +4553,6 @@ function renderVendorsList(){
     else if(appState.statFilter==='pending') baseVendors=baseVendors.filter(v=>!appState.sentVendors.has(v.name));
     if(appState.filters.officeStatus.size) baseVendors=baseVendors.filter(v=>appState.filters.officeStatus.has(v.status));
     if(window.oloFilter) baseVendors=window.oloFilter(baseVendors);   // last-arrival filter (2026-11-05)
-    if(window.ovdFilter) baseVendors=window.ovdFilter(baseVendors);   // office verdict filter (2026-11-06)
 
     // ======== فلتر متعدد الأوجه (faceted): كل مجموعة تُطبَّق على غيرها بس، حتى الأعداد تبقى تفاعلية ========
     // skip = اسم المجموعة اللي نبيها نستثنيها (نحسب عددها هي بالذات مقابل باقي المجموعات الفعّالة، لا مقابل نفسها)
@@ -4724,7 +4720,6 @@ function renderVendorsList(){
                 ${v.classification!=='normal'&&v.matchedArchiveLabel?`<div class="text-[10px] mt-0.5" style="color:#6b7280"><i class="fas fa-code-compare" style="font-size:8px"></i> مقارنة مع: ${escapeHtml(v.matchedArchiveLabel)}</div>`:''}
                 ${repLine}
                 ${window.oloBadge?window.oloBadge(v.name):''}
-                ${window.ovdBadge?window.ovdBadge(v.name):''}
                 ${stanceBoxAllowed(v.status)?`<div class="mt-1">${dtStanceCompactHTML(v.name)}</div>`:''}
             </div>
             <div class="flex items-center gap-1.5 mr-2 flex-shrink-0">
@@ -4752,7 +4747,6 @@ function renderVendorsList(){
     updateQueueCounter();
     window.__oloRerender=renderVendorsList;   // renderVendorsList is not global; olo module re-renders through this
     if(window.oloRenderDetail) window.oloRenderDetail();
-    if(window.ovdRenderDetail) window.ovdRenderDetail();
     window.__vendorsRenderMs=Math.round(performance.now()-__t0);
 }
 
@@ -6461,7 +6455,6 @@ function ordersAutoArchive(oldOrders, newOrders){
         orders:orders.map(o=>({vendor:o.vendor, itemName:o.itemName, requiredQty:o.requiredQty, requiredQtyNum:o.requiredQtyNum||0,
             gap1:o.currentGap1||0, gap2:o.currentGap2||0, itemStatus:dtItemStatus(o.vendor, o.itemName), finalOfficeStatus:officeArrivalStatus(o.vendor),
             company:o.company||'', share:o.share||0, decision:o.decision||'', coverage:o.coverage||'', expiry:o.expiry||'', hasOtherVendors:o.hasOtherVendors||false}))};
-    try{ if(window.ovdSnapshotSummary) snap.ovd=window.ovdSnapshotSummary([...vendorSet]); }catch(e){ console.warn('ovd summary', e); }
     const next=[snap, ...all].slice(0,5);
     try{ archiveSaveAll(next); }catch(e){ return {saved:false, why:'save-failed', error:String(e && e.message || e)}; }
     try{ localStorage.removeItem(ACTIVE_SNAP_KEY); }catch(_){}
@@ -6518,8 +6511,6 @@ function archiveSaveSnapshot(orders, orderDateOverride, skipJsonExport){
             hasOtherVendors: o.hasOtherVendors || false
         }))
     };
-    // per-office delivery summary of the cycle being archived — the office verdict judges several cycles from these (2026-11-06)
-    try{ if(window.ovdSnapshotSummary) snap.ovd=window.ovdSnapshotSummary([...vendorSet]); }catch(e){ console.warn('ovd summary', e); }
     const all = archiveGetAll();
     all.unshift(snap); // newest first
     // يبقى آخر 5 للسجل (العرض/تنزيل JSON) — المقارنة ويه المرجع بس
@@ -12254,20 +12245,16 @@ const PS_COV_BOOL=['covOn','tgtOn','tgtFake','keepShare'], PS_COV_NUM=['covMaxAt
 function psTxt(el){ return el ? String(el.textContent||'').replace(/\s+/g,' ').trim() : ''; }
 function psOpts(sel, attr){ return [...document.querySelectorAll(sel)].map(b=>({v:String(b.dataset[attr]), l:psTxt(b)})); }
 function psStatuses(){ return [...new Set(appState.orders.map(o=>officeArrivalStatus(o.vendor)).filter(Boolean).map(String))].sort(); }
-function psOvdTags(){ return [...document.querySelectorAll('#ovdTagBar button[onclick]')].map(b=>{
-    const m=/ovdTag\('([^']+)'\)/.exec(b.getAttribute('onclick')||''); return m && {v:m[1], l:psTxt(b), on:b.classList.contains('bg-gray-800')}; }).filter(Boolean); }
 async function psState(){
     renderVendorsList();
     const G=[], one=(key,l)=>{ const [sel,attr,prop]=PS_ONE[key]; G.push({key, l, t:'one', opts:psOpts(sel,attr), v:String(appState[prop]||'all')}); };
     const smBox=g=>[...document.querySelectorAll(`#sendModeBar input[data-sm^="${g}:"]`)].map(cb=>({v:cb.dataset.sm.split(':')[1], l:psTxt(cb.closest('label'))}));
-    const ovdSel=document.getElementById('ovdFilterSel'), olo=document.getElementById('oloMinDays'), oloU=document.getElementById('oloUnlinked');
+    const olo=document.getElementById('oloMinDays'), oloU=document.getElementById('oloUnlinked');
     const vs=document.getElementById('vendorSearch');
     G.push({key:'search', l:'🔍 بحث مكتب', t:'text', v:vs ? vs.value : ''});
     one('stat','📊 المرسل/المتبقي');
     one('phone','📞 رقم المندوب');
     G.push({key:'olo', l:'📦 آخر وصول (ما دز من أكثر من N يوم)', t:'olo', quick:[30,60,90,120], v:{minDays:olo&&olo.value!=='' ? Number(olo.value) : null, unlinked:!!(oloU&&oloU.checked)}});
-    if(ovdSel) G.push({key:'ovd', l:'⚖️ الحكم على المكتب', t:'one', opts:[...ovdSel.options].map(o=>({v:o.value, l:psTxt(o)})), v:ovdSel.value});
-    const tags=psOvdTags(); if(tags.length) G.push({key:'ovdTags', l:'⚖️ إشارات', t:'many', opts:tags.map(({v,l})=>({v,l})), v:tags.filter(x=>x.on).map(x=>x.v)});
     one('share','🔗 مشاركة المواد');
     G.push({key:'at', l:'@ الفحص (مفحوصة بغداد)', t:'many', opts:psOpts('#atFilterChips [data-af]','af').filter(o=>o.v!=='all'), v:[...appState.atFilter]});
     one('dup','🔁 تكرار الطلبية');
@@ -12352,10 +12339,6 @@ async function psApply(ch){
         const a=document.getElementById('oloMinDays'); if(a) a.value=v; window.oloSet('minDays', v);
         const u=document.getElementById('oloUnlinked'); if(u) u.checked=!!ch.olo.unlinked; window.oloSet('unlinked', !!ch.olo.unlinked);
     }
-    if(has('ovd') && window.ovdSet){ const sel=document.getElementById('ovdFilterSel'), v=String(ch.ovd);
-        if(sel && [...sel.options].some(o=>o.value===v)){ sel.value=v; window.ovdSet(v); } }
-    if(has('ovdTags') && window.ovdTag){ const cur=psOvdTags(), want=many('ovdTags', cur)||[];
-        cur.forEach(t=>{ if(t.on!==want.includes(t.v)) window.ovdTag(t.v); }); }
     let smChanged=false;
     ['at','ov'].forEach(g=>{
         const key='sm_'+g, grp=sendMode()[g], v=has(key) && many(key, Object.keys(grp).map(k=>({v:k})));
@@ -24372,437 +24355,20 @@ function oloPickParts(own, same, isActive, linked, nActive){
         const first=names.map(oloFor).find(Boolean), mos=first ? first.months.map(m=>m.ym) : [];
         const cols=[{key:'n',label:'#',w:7},{key:'office',label:'المكتب',w:62,align:'right',rtl:true},{key:'last',label:'آخر وصول',w:24},
             {key:'days',label:'قبل (يوم)',w:18},{key:'li',label:'أصناف آخر وصول',w:20}]
-            .concat(mos.map((ym,i)=>({key:'m'+i, label:fmtYm(ym), w:18})))
-            .concat([{key:'vd',label:'الحكم',w:24},{key:'fr',label:'جاب من طلبي',w:18}]);
+            .concat(mos.map((ym,i)=>({key:'m'+i, label:fmtYm(ym), w:18})));
         const items=names.map((nm,i)=>{
             const r=oloFor(nm), v={n:String(i+1), office:nm};
-            const d=window.ovdFor ? window.ovdFor(nm) : null;   // verdict from the delivery sheet (2026-11-06)
-            v.vd=d && window.ovdLabel ? window.ovdLabel(d.v, d.blockNow) : '—'; v.fr=d && d.req ? d.arr+' / '+d.req : '—';
             if(!r){ v.last='—'; v.days='ما مربوط'; v.li='—'; mos.forEach((_,j)=>v['m'+j]='—'); return {v}; }
             v.last=fmtD(r.last); v.days=String(r.days); v.li=String(r.lastItems);
             r.months.forEach((m,j)=>v['m'+j]=m.orders ? m.orders+' / '+m.items : '—');
             return {v, bg:LV[r.level].pdf, fg:{office:LV[r.level].fg}};
         });
         const f=[]; if(os.minDays!=null) f.push('أكثر من '+os.minDays+' يوم'); if(os.unlinked) f.push('ما مربوط'); if(os.sort) f.push({old:'الأقدم أولاً', new:'الأحدث أولاً', many:'الأكثر أصنافاً', few:'الأقل أصنافاً'}[os.sort]||os.sort);
-        if(window.ovdFilterText && window.ovdFilterText()) f.push(window.ovdFilterText());
         await window.dtPdfGrouped({ title:'Mansoor Pharmacy Report — آخر وصول المكاتب', cols, groups:[['offices', items]], fileName:'office_last_arrival',
             note:'كل شهر: طلبيات / أصناف · سجل الشراء لحد '+fmtD(os.asOf)+(f.length ? ' · '+f.join(' · ') : ''),
             bandText:(g,n)=>n+' مكتب · طلبيات نفس اليوم = طلبية وحدة · ≤30 أخضر · 31–60 برتقالي · >60 أحمر', repeatGroup:true });
     }
     Object.assign(window, { oloFor, oloNameColor, oloBadge, oloFilter, oloSort, oloSet, oloQuick, oloReset, oloRenderDetail, oloExportPDF });
-})();
-// ===== Office verdict «الحكم» (2026-11-06, v2 after مصطفى's review) — display only, not the order or sending.
-// Sources: (1) DeliveryReportMgmt = this cycle: requested vs arrived per item + Real Movement of unrequested items;
-// (2) per-office summaries saved into each archive snapshot (snap.ovd) — older snapshots give the arrival rate only;
-// (3) the office stance — current, or prevStance kept when an arrival clears it. A block always comes FROM the office;
-// (4) the 6-month purchase-log study (oloFor) for the drip / falling tags.
-// One main verdict (first rule that matches, in V order) + every tag that applies. Both are filterable.
-(function(){
-    const V={
-        liar:  {t:'كذاب',               e:'🔴', fg:'#b91c1c', bg:'#fee2e2', d:'كال «المواد غير متوفرة» ونفس المكتب باعنا 3 مواد أو أكثر من طلبي خلال 7 أيام بعد كلامه (سجل الشراء). ممكن وصله ستوك — شوف المواد بالتفاصيل'},
-        promise:{t:'وعد ما وفى',        e:'🕓', fg:'#9a3412', bg:'#ffedd5', d:'كال «راح توصل قريباً» ومرّت 14 يوم أو أكثر وما وصل منه شي'},
-        norep: {t:'بلا رقم مندوب',      e:'⚪', fg:'#4b5563', bg:'#f3f4f6', d:'ماكو رقم مندوب (أو موقفه «الرقم غير متوفر") — التعامل شبه مقطوع، ما ينحكم عليه'},
-        own:   {t:'على كيفه (ترانزيت)', e:'🟣', fg:'#6b21a8', bg:'#f3e8ff', d:'اللي يجيبه بلا طلب (ترانزيت صيدليات أو مواده هو) أكثر من اللي يجيبه من طلبي، ومن طلبي يجيب أقل من النص'},
-        zero:  {t:'ما جاب ولا شي',      e:'⚫', fg:'#111827', bg:'#e5e7eb', d:'طلبت منه وما جاب ولا مادة — تقصير، مو صدق'},
-        few:   {t:'عيّنة صغيرة',         e:'❔', fg:'#374151', bg:'#f3f4f6', d:'طلبت منه أقل من 10 مواد بهالدورة وجاب شي — العدد قليل، ما ينحكم عليه فوق أو دون'},
-        over:  {t:'يزيّد',               e:'🟠', fg:'#c2410c', bg:'#ffedd5', d:'فوق المعتاد، بس 30%+ من اللي جابه بكمية أكثر من المطلوب'},
-        ok:    {t:'فوق المعتاد',         e:'🟢', fg:'#15803d', bg:'#dcfce7', d:'نسبة اللي جابه من طلبي بأحسن ربع المكاتب بهالدورة (إذا البيانات قليلة: 70%+)'},
-        honest:{t:'صادق بس ناقص',       e:'🟡', fg:'#a16207', bg:'#fef9c3', d:'جاب شي من طلبي، والناقص 60%+ منه نفاذ بدليل صريح: انطلب من أكثر من مكتب أو المكتب كال «غير متوفرة»، ومحد جابه ولا باعه بآخر 45 يوم'},
-        avg:   {t:'ضمن المعتاد',         e:'🔵', fg:'#1e40af', bg:'#dbeafe', d:'نسبة اللي جابه من طلبي بالنص الوسط من المكاتب اللي جابت شي بهالدورة'},
-        short: {t:'دون المعتاد / مقصّر', e:'🟤', fg:'#7c2d12', bg:'#fde4cf', d:'نسبة اللي جابه من طلبي بأسوأ ربع المكاتب اللي جابت شي، وماكو دليل صريح إن الناقص نافذ'},
-        // v5 (مصطفى 2026-11-08): block is a STATUS shown beside the verdict, never the verdict itself — kept here for its chip, filter and PDF label
-        block: {t:'بلوك هسه',            e:'⛔', fg:'#7f1d1d', bg:'#fecaca', d:'موقفه هسه «بلوك تسديد ديون» أو «التجهيز متوقف». حالة تنعرض جنب الحكم، مو حكم — ودورة عليها بلوك وما جاب بيها شي ما تنحسب بالأداء'}
-    };
-    const TAGS={
-        block:   {t:'بلوك',              e:'⛔', d:'عليه بلوك هسه، أو كان عليه وبعده ما مرّت دورتين نظيفات (بلوك تسديد / التجهيز متوقف)'},
-        liar:    {t:'كذاب',              e:'🔴', d:'كال «غير متوفرة» ونفس المكتب باعنا 3+ مواد من طلبي خلال 7 أيام بعدها'},
-        promise: {t:'وعد ما وفى',        e:'🕓', d:'«راح توصل قريباً» من 14 يوم أو أكثر وما وصل شي'},
-        transit: {t:'ترانزيت / بلا طلب', e:'🟣', d:'اللي يجيبه بلا طلب يساوي أو أكثر من اللي يجيبه من طلبي'},
-        still:   {t:'يجيب واكف',         e:'🧊', d:'جاب مادتين أو أكثر بلا طلب وصرفها الشهري أقل من 1'},
-        norep:   {t:'بلا رقم مندوب',     e:'⚪', d:'ماكو رقم مندوب أو موقفه «الرقم غير متوفر»'},
-        zero:    {t:'ما جاب شي',         e:'⚫', d:'طلبت منه وما جاب ولا مادة من طلبي'},
-        short:   {t:'الناقص موجود بالسوق', e:'🟤', d:'من اللي ما جابه: النص أو أكثر جابه مكتب ثاني أو انشرى من غيره بآخر 45 يوم'},
-        shortage:{t:'نفاذ مؤكد',         e:'🌫️', d:'أغلب اللي ما جابه نافذ بدليل صريح: انطلب من أكثر من مكتب أو المكتب كال «غير متوفرة»، ومحد باعه بآخر 45 يوم'},
-        over:    {t:'يزيّد',              e:'🟠', d:'30%+ من اللي جابه من طلبي بكمية أكثر'},
-        partial: {t:'ينقّص الكمية',      e:'➖', d:'30%+ من اللي جابه من طلبي بكمية أقل'},
-        ok:      {t:'فوق المعتاد',       e:'🟢', d:'نسبته بأحسن ربع المكاتب بهالدورة'},
-        drip:    {t:'بالقطارة',          e:'💧', d:'دراسة 6 أشهر: يجي 4 أشهر أو أكثر، بس بمعدل أقل من 2.5 صنف بالوصولة'},
-        falling: {t:'نازل',              e:'📉', d:'دراسة 6 أشهر: وصولاته بآخر شهرين ثلث أول شهرين أو أقل'}
-    };
-    const ARR=new Set(['Matched','Partial','Over']);
-    const BLOCK=new Set(['debt_block','supply_stopped']);
-    // v5 thresholds (مصطفى 2026-11-08). Only «غير متوفرة» can be proven false, and only by THE SAME office selling the item soon after
-    const LIAR_DAYS=7;      // the same office sold us the item within 7 days after saying «غير متوفرة»
-    const LIAR_MIN=3;       // distinct requested items with that proof before «كذاب»
-    const PROMISE_DAYS=14;  // «راح توصل قريباً» this old and nothing arrived = «وعد ما وفى»
-    const BLOCK_CLEAN=2;    // a past block drops off after this many newer cycles with orders and no block
-    const STILL=1;   // monthly movement below 1 = still item (no real sales)
-    const MIN_REQ=10;   // fewer requested items than this = «عيّنة صغيرة», no above/average/below verdict
-    const MARKET_DAYS=45;   // an item bought from anyone in the last 45 days of the purchase log = available in the market
-    const ARR_DAYS=30;      // a requested item bought FROM THIS OFFICE in the last 30 days of the purchase log = arrived (the delivery sheet misses late arrivals — مصطفى 2026-11-07)
-    const st={sig:'', byOff:null, arrivedAt:null, npSold:null, npArr:null, reqAt:null, npRef:null, cache:new Map(), hist:null, histAt:0, latestDt:'', filter:'', tags:new Set()};
-    // net-price key (CleanKey) minus the trailing marks (@ @@ = && # *) the sheets add — 73% of requested items missed the log without this
-    const npKey=s=>String(s||'').replace(/[\s@=&#*]+$/,'').replace(/\s+/g,' ').trim().toUpperCase();
-    const esc=s=>String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    // «… - مقاصة مع المبيعات» is the same office (الوركاء الدولية delivered 33 requested items under that name)
-    // an office link on the full name wins (e.g. «الرزان - مقاصة» ↔ نيوتن); only an unlinked name loses the suffix
-    const MQ=/\s*-?\s*مقاص[ةه]\s+مع\s+المبيعات\s*$/;
-    const okey=n=>{ const s=String(n||'').trim(); try{ const r=resolveOffice(s); return _smNorm(r!==s ? r : resolveOffice(s.replace(MQ,''))); }catch(_){ return s.replace(MQ,'').toLowerCase(); } };
-    const mov=r=>{ const x=parseFloat(r.movement); return isFinite(x) ? x : 0; };
-    const rows=()=>{ const d=window.__dtState; return (d && d.data) || []; };
-    const dtSig=()=>{ const R=rows(); return R.length ? R.length+'|'+R[0].office+'|'+R[0].item+'|'+R[R.length-1].item : ''; };
-    const stanceRec=k=>(appState.officeStance||{})[k]||{};
-    const stanceOf=k=>{ const s=stanceRec(k); return s.stance||s.prevStance||''; };   // shortage evidence only («كال غير متوفرة»)
-    // the stance THIS cycle had: the live one, or one an arrival cleared after the last archive. prevStance alone never ends,
-    // so before v5 every later archive inherited an old block (مصطفى 2026-11-08). ISO UTC strings compare as times
-    // unknown archive time (st.lastAt null) = a cleared stance is no proof for this cycle (Codex 2026-11-08)
-    const cycleStance=k=>{ const s=stanceRec(k); if(s.stance) return s.stance; hist(); return s.prevStance && st.lastAt!==null && String(s.prevStanceAt||'')>String(st.lastAt||'') ? s.prevStance : ''; };
-    const ymd=t=>{ const d=new Date(t); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
-    // distinct requested items of this cycle that THE SAME office sold us within LIAR_DAYS after it said «غير متوفرة»
-    // (from the day after the claim, local date like the purchase log). No stanceAt (stances set before v5) = no verdict
-    function ovdLiarItems(k, list, s, by){
-        const at=s && (s.stance||s.prevStance)==='not_available' ? Date.parse(s.stanceAt||'') : NaN;
-        if(!isFinite(at) || !by) return [];
-        const from=ymd(at), to=ymd(at+LIAR_DAYS*86400000), out=new Map();
-        (list||[]).forEach(x=>{
-            if(window.dtEffectiveStatus(x)==='Not Requested') return;
-            const ik=npKey(x.item); if(out.has(ik)) return;
-            const hit=(by.get(ik)||[]).find(e=>e.o===k && e.d>from && e.d<=to);
-            if(hit) out.set(ik, {item:x.item, d:hit.d});
-        });
-        return [...out.values()];
-    }
-    // «راح توصل قريباً» still standing (an arrival would have cleared it) for PROMISE_DAYS — from stanceAt, or (older stances)
-    // from the newest archived cycle that already had the same promise
-    function ovdPromiseBroken(s, past, now){
-        if((s && s.stance)!=='coming_soon') return false;
-        const lim=PROMISE_DAYS*86400000, t=Date.parse(s.stanceAt||'');
-        if(isFinite(t)) return now-t>=lim;
-        const p=(past||[])[0]; if(!p || p.a[8]!=='coming_soon') return false;
-        const d=Date.parse(String(p.day||'')); return isFinite(d) && now-d>=lim;
-    }
-    // cycles newest first. Past block = how many cycles had one, the newest one's day, and whether it still shows:
-    // fewer than BLOCK_CLEAN newer cycles with orders since (a re-archive or an empty cycle is no recovery — Codex)
-    function ovdBlockInfo(cycles, blockNow){
-        const i=cycles.findIndex(c=>BLOCK.has(c.a[8]));
-        const n=cycles.filter(c=>BLOCK.has(c.a[8])).length;
-        const clean=i<0 ? 0 : cycles.slice(0, i).filter(c=>c.a[0]>0).length;
-        return {n, last:i<0 ? '' : cycles[i].day, tag:!!blockNow || (i>=0 && clean<BLOCK_CLEAN)};
-    }
-    const stanceLabel=s=>(typeof OFFICE_STANCE_LABEL!=='undefined' && OFFICE_STANCE_LABEL[s]) || s;
-    // item key → office keys that sold it to us in the last MARKET_DAYS (null = purchase log not loaded)
-    function buildNp(){
-        const np=window.__npState, log=np && np.loaded && np.log && np.log.size ? np.log : null;
-        if(st.npRef===log && st.npInit) return;
-        st.npInit=true; st.npRef=log; st.npSold=null; st.npArr=null; st.npBy=null; st.byOff=null; st.cache=new Map();
-        if(!log){ if(!st.npAsked){ st.npAsked=true; try{ if(window.npBonusReady) window.npBonusReady(); }catch(_){} } return; }
-        let asOf=''; log.forEach(a=>a.forEach(e=>{ if(e.purchase && e.date>asOf) asOf=e.date; }));
-        const day=n=>new Date(Date.parse(asOf+'T00:00:00Z')-n*86400000).toISOString().slice(0,10);
-        const from=day(MARKET_DAYS), arrFrom=day(ARR_DAYS);
-        const m=new Map(), arr=new Map(), by=new Map();
-        const add=(M,k,o)=>{ let s=M.get(k); if(!s) M.set(k, s=new Set()); s.add(o); };
-        log.forEach((a,k0)=>{ const k=npKey(k0); a.forEach(e=>{
-            if(!e.purchase || !e.date) return;
-            if(e.date>=from) add(m, k, okey(e.vendor));
-            if(e.date>=arrFrom) add(arr, k, okey(e.vendor));
-            { let b=by.get(k); if(!b) by.set(k, b=[]); b.push({o:okey(e.vendor), d:e.date}); }   // every dated sale: the liar window follows stanceAt, not the log's end (Codex)
-        }); });
-        st.npSold=m; st.npArr=arr; st.npBy=by; st.cache=new Map();
-    }
-    function build(){
-        buildNp();
-        const R=rows(), L=appState.officeLinks||[];
-        const sig=dtSig()+'|'+L.length+'|'+JSON.stringify(L[L.length-1]||0);
-        if(st.byOff && st.sig===sig && st.R===R) return;   // R identity: a reloaded sheet of the same size and ends still rebuilds (and with it the bench)
-        st.R=R;
-        const byOff=new Map(), arrivedAt=new Map(), reqAt=new Map();
-        R.forEach(r=>{
-            const k=okey(r.office); if(!k) return;
-            let a=byOff.get(k); if(!a) byOff.set(k, a=[]); a.push(r);
-            const es=window.dtEffectiveStatus(r);
-            if(es!=='Not Requested'){ const ik=npKey(r.item); let s=reqAt.get(ik); if(!s) reqAt.set(ik, s=new Set()); s.add(k); }
-            if(!r.isLinkedArrival && (ARR.has(es) || es==='Not Requested')){
-                const ik=_matNorm(r.item); let m=arrivedAt.get(ik); if(!m) arrivedAt.set(ik, m=new Map());
-                if(!m.has(k)) m.set(k, r.office);
-            }
-        });
-        st.byOff=byOff; st.arrivedAt=arrivedAt; st.reqAt=reqAt; st.sig=sig; st.cache=new Map();
-    }
-    // this cycle's counts for one office group (null = no delivery rows)
-    function countsFor(k){
-        const list=st.byOff.get(k)||[];
-        if(!list.length) return null;
-        const c={req:0, arr:0, matched:0, partial:0, over:0, logArr:0, others:0, nobody:0, unknown:0, extra:0, extraMov:0, extraStill:0,
-                 L:{others:[], nobody:[], unknown:[], over:[], partial:[], logArr:[], extraMov:[], extraStill:[]}, by:{}};
-        // per-office tallies inside a linked group (same company/stock — مصطفى 2026-11-07): display only, they sum to the group
-        const B=o=>{ o=String(o||'').trim(); return c.by[o]||(c.by[o]={req:0, arr:0, others:0, nobody:0, unknown:0, extra:0}); };
-        // unrequested rows of this office group: one that matches a requested item is that item arriving under a name variant
-        // got = items already credited to this group (delivery sheet or one purchase) — a purchase never credits two rows
-        const extras=new Map(), used=new Set(), got=new Set(), claimNA=stanceOf(k)==='not_available';
-        list.forEach(x=>{ const es=window.dtEffectiveStatus(x); if(es==='Not Requested') extras.set(npKey(x.item), x); else if(ARR.has(es)) got.add(npKey(x.item)); });
-        list.forEach(x=>{
-            const es=window.dtEffectiveStatus(x), req=window.dtQtyReqText(x);
-            if(es==='Not Requested') return;
-            c.req++; const b=B(x.office); b.req++;
-            if(!ARR.has(es)){
-                const ik=npKey(x.item), via=extras.has(ik) && !used.has(ik) ? 'وصل باسم ثاني للمكتب' : (!got.has(ik) && st.npArr && st.npArr.get(ik) && st.npArr.get(ik).has(k) ? 'سجل الشراء: انشرت منه بآخر '+ARR_DAYS+' يوم' : '');
-                if(via){ if(extras.has(ik)) used.add(ik); else got.add(ik); c.logArr++; b.arr++; c.L.logArr.push({item:x.item, req, via}); return; }
-            }
-            if(ARR.has(es)) b.arr++;
-            if(es==='Matched') c.matched++;
-            else if(es==='Partial'){ c.partial++; c.L.partial.push({item:x.item, req, arr:x.qtyArr}); }
-            else if(es==='Over'){ c.over++; c.L.over.push({item:x.item, req, arr:x.qtyArr}); }
-            else {
-                // the app gives each item to ONE office, so «nobody else brought it» proves nothing by itself —
-                // a shortage needs the purchase log: nobody sold it to us in the last MARKET_DAYS
-                const at=st.arrivedAt.get(_matNorm(x.item)), who=[];
-                if(at) at.forEach((nm,ok)=>{ if(ok!==k) who.push(nm); });
-                const sold=st.npSold ? st.npSold.get(npKey(x.item)) : null;
-                const soldOther=sold ? [...sold].some(ok=>ok!==k) : false;
-                if(who.length || soldOther){ c.others++; b.others++; c.L.others.push({item:x.item, req, who:who.length ? who : ['سجل الشراء: انشرى من مكتب ثاني بآخر '+MARKET_DAYS+' يوم']}); }
-                // a shortage needs explicit proof (مصطفى 2026-11-07): asked from 2+ offices, or this office said «غير متوفرة» —
-                // and still nobody brought it nor sold it to us. Anything else = no evidence (unknown → the office counts as short)
-                else if(st.npSold && !(sold && sold.size) && ((st.reqAt.get(npKey(x.item))||new Set()).size>=2 || claimNA)){ c.nobody++; b.nobody++; c.L.nobody.push({item:x.item, req}); }
-                else { c.unknown++; b.unknown++; c.L.unknown.push({item:x.item, req}); }
-            }
-        });
-        extras.forEach((x,ik)=>{ if(used.has(ik)) return;
-            const m=mov(x), e={item:x.item, arr:x.qtyArr, mov:m}; B(x.office).extra++;
-            if(m>=STILL){ c.extraMov++; c.L.extraMov.push(e); } else { c.extraStill++; c.L.extraStill.push(e); }
-        });
-        c.arr=c.matched+c.partial+c.over+c.logArr; c.extra=c.extraMov+c.extraStill;
-        c.L.liar=ovdLiarItems(k, list, stanceRec(k), st.npBy); c.liar=c.L.liar.length;   // independent of logArr: the same sale may also count as arrived
-        return c;
-    }
-    // this cycle's benchmark: fill quartiles among office groups asked for 20+ items that delivered at least one.
-    // null below 20 such offices → verdict falls back to the fixed 70%. Rebuilt whenever byOff is (sheet, links or purchase log changed)
-    function bench(){
-        if(st.benchOf===st.byOff) return st.bench;
-        const P=[]; st.byOff.forEach((_l,k)=>{ const c=countsFor(k); if(c && c.req>=20 && c.arr>0) P.push(c.arr/c.req); });
-        P.sort((a,b)=>a-b); const q=p=>P[Math.floor(P.length*p)];
-        st.bench=P.length>=20 ? {lo:q(0.25), hi:q(0.75), med:q(0.5), n:P.length} : null; st.benchOf=st.byOff;
-        return st.bench;
-    }
-    // cycle row = [req, arr, over, partial, others, nobody(confirmed shortage), extra, extraStill, stance, unknown, liar items (v5; older rows: none = unknown, never evidence)]
-    const rowOf=(c,s)=>[c?c.req:0, c?c.arr:0, c?c.over:0, c?c.partial:0, c?c.others:0, c?c.nobody:0, c?c.extra:0, c?c.extraStill:0, s||'', c?c.unknown:0, c?c.liar||0:0];
-    // called by archiveSaveSnapshot: this delivery sheet's summary for every office in it or in the archived order
-    function ovdSnapshotSummary(vendors){
-        build();
-        const o={}, keys=new Set(st.byOff.keys());
-        (vendors||[]).forEach(v=>keys.add(okey(v)));
-        keys.forEach(k=>{ if(!k) return; const c=countsFor(k), s=cycleStance(k); if(c || s) o[k]=rowOf(c, s); });
-        return {dt:dtSig(), at:new Date().toISOString(), o};
-    }
-    // the archive lives in localStorage (~2MB JSON) — parse it at most every 15 s, not once per office card
-    function hist(){
-        if(st.hist && Date.now()-st.histAt<15000) return st.hist;
-        const m=new Map(); let all=[];
-        try{ all=(typeof archiveGetAll==='function') ? archiveGetAll() : []; }catch(_){}
-        const push=(k,c)=>{ let a=m.get(k); if(!a) m.set(k, a=[]); a.push(c); };
-        all.forEach(snap=>{
-            const day=String(snap.orderDate||snap.date||'').slice(0,10);
-            if(snap.ovd && snap.ovd.o){ Object.entries(snap.ovd.o).forEach(([k,a])=>push(k, {full:true, a, day})); return; }
-            // older snapshot: requested items and their stamped arrival only. One with NO arrival stamped at all was archived
-            // before the delivery check (e.g. «ارشيف شهر ال عاشر17» = the current sheet again) — it would count the cycle twice
-            if(!(snap.orders||[]).some(o=>ARR.has(String(o.itemStatus||'')))) return;
-            const per=new Map();
-            (snap.orders||[]).forEach(o=>{
-                const s=String(o.itemStatus||''); if(!ARR.has(s) && s!=='Not Arrived') return;
-                const k=okey(o.vendor); let p=per.get(k); if(!p) per.set(k, p=[0,0]); p[0]++; if(ARR.has(s)) p[1]++;
-            });
-            per.forEach((p,k)=>push(k, {full:false, a:[p[0],p[1],0,0,0,0,0,0,'',p[0]-p[1]], day}));
-        });
-        st.latestDt=(all[0] && all[0].ovd) ? all[0].ovd.dt : '';
-        // newest archive time — where this cycle's stance starts (cycleStance). snap.date = archive time (ISO); null = archive with no time
-        st.lastAt=all[0] ? ((all[0].ovd && all[0].ovd.at) || (/T/.test(String(all[0].date||'')) ? all[0].date : null)) : '';
-        st.hist=m; st.histAt=Date.now(); st.cache=new Map();
-        return m;
-    }
-    function verdict(T){
-        // v5: no 'block' here — a block is a status (r.blockNow) shown beside this verdict (مصطفى 2026-11-08)
-        if(T.liar) return 'liar';
-        if(T.promise) return 'promise';
-        if(T.noRep) return 'norep';
-        if(!T.req && !T.extra) return '';
-        const fill=T.req ? T.arr/T.req : 0;
-        if(T.extra && T.extra>=T.arr && fill<0.5 && (T.extra>=2 || !T.req)) return 'own';
-        if(!T.req) return '';
-        if(!T.arr) return 'zero';
-        // T.bench = this cycle's quartiles of fill among offices that delivered something (مصطفى 2026-11-07: everyone brings ~10%, a fixed 70% judged nobody)
-        // the bench is this cycle's, so it judges this cycle's fill (T.fillNow), never the multi-cycle total
-        const B=T.bench && T.fillNow!=null ? T.bench : null, f=B ? T.fillNow : fill;
-        if(B && !T.fillNow) return 'zero';   // nothing this cycle — a good archive must not turn it into «few» (Codex 2026-11-07)
-        if((B ? T.reqNow : T.req)<MIN_REQ) return 'few';   // 1/1 or 2/7 is luck, not performance (مصطفى 2026-11-07)
-        if(f>=(B ? B.hi : 0.7)) return (T.over>=2 && T.over/T.arr>=0.3) ? 'over' : 'ok';
-        const miss=T.others+T.nobody+T.unknown;
-        if(T.nobody && T.nobody>=0.6*miss) return 'honest';
-        if(B && f>=B.lo) return 'avg';
-        return 'short';   // no explicit proof of shortage = short (مصطفى 2026-11-07: «لازم دليل صريح»)
-    }
-    function tagsOf(T, name){
-        const t=[];
-        if(T.blockTag) t.push('block');
-        if(T.liar) t.push('liar');
-        if(T.promise) t.push('promise');
-        if(T.noRep) t.push('norep');
-        if(T.req && !T.arr) t.push('zero');
-        if(T.extra && (T.extra>=T.arr || !T.req)) t.push('transit');
-        if(T.extraStill>=2) t.push('still');
-        if(T.others && T.others>=T.nobody) t.push('short');
-        if(T.nobody && T.nobody>T.others && T.nobody>=T.unknown) t.push('shortage');
-        if(T.over>=2 && T.arr && T.over/T.arr>=0.3) t.push('over');
-        if(T.partial>=2 && T.arr && T.partial/T.arr>=0.3) t.push('partial');
-        const okB=T.bench && T.fillNow!=null;
-        if(T.req && (okB ? T.reqNow : T.req)>=MIN_REQ && (okB ? T.fillNow : T.arr/T.req)>=(okB ? T.bench.hi : 0.7)) t.push('ok');
-        let o=null; try{ o=window.oloFor ? window.oloFor(name) : null; }catch(_){}
-        if(o && o.months && o.months.length>2){
-            const f=o.months.slice(0,-1);   // the newest month is still running
-            const ords=f.reduce((a,m)=>a+m.orders,0), its=f.reduce((a,m)=>a+m.items,0), act=f.filter(m=>m.orders).length;
-            if(act>=4 && ords && its/ords<2.5) t.push('drip');
-            const e=f.slice(0,2).reduce((a,m)=>a+m.orders,0), l=f.slice(-2).reduce((a,m)=>a+m.orders,0);
-            if(e>=4 && l<=e/3) t.push('falling');
-        }
-        return t;
-    }
-    // undefined = delivery sheet and archive both empty · null = nothing for this office · object = totals + verdict (r.v) + tags (r.tags)
-    function ovdFor(name){
-        build(); const H=hist();
-        if(!rows().length && !H.size) return undefined;
-        const k=okey(name);
-        if(st.cache.has(k)) return st.cache.get(k);
-        const cur=countsFor(k), past=H.get(k)||[], sRec=stanceRec(k), nowStance=cycleStance(k), blockNow=BLOCK.has(sRec.stance||'');
-        const curDup=!!(cur && st.latestDt && st.latestDt===dtSig());   // this sheet is already inside the newest snapshot
-        const cycles=[];
-        if(cur && !curDup) cycles.push({full:true, cur:true, a:rowOf(cur, nowStance), day:'الدورة الحالية'});
-        past.forEach(p=>cycles.push(p));
-        // a cycle under a block that brought nothing says nothing about performance — it leaves every total (Codex: reqNow/fillNow too)
-        const out=c=>BLOCK.has(c.a[8]) && !c.a[1];
-        let r=null;
-        if(cycles.length || nowStance || blockNow){
-            let rep=null; try{ rep=window.repForOffice ? window.repForOffice(name) : null; }catch(_){}
-            const curIn=!!(cur && cur.req && !out({a:rowOf(cur, nowStance)}));   // also when this sheet is already archived (curDup)
-            const T={req:0, arr:0, over:0, partial:0, others:0, nobody:0, unknown:0, extra:0, extraStill:0, liar:0,
-                     noRep:!(rep && rep.phone) || nowStance==='no_phone',
-                     bench:curIn ? bench() : null, fillNow:curIn ? cur.arr/cur.req : null, reqNow:curIn ? cur.req : 0};
-            cycles.forEach(c=>{
-                const a=c.a;
-                if((a[10]||0)>=LIAR_MIN) T.liar++;
-                if(out(c)) return;
-                T.req+=a[0]; T.arr+=a[1]; T.over+=a[2]; T.partial+=a[3]; T.others+=a[4]; T.nobody+=a[5]; T.extra+=a[6]; T.extraStill+=a[7]; T.unknown+=a[9]||0;
-            });
-            // this sheet already archived (curDup): its row may predate the purchase log — the live count wins, once (Codex 2026-11-08)
-            if(curDup && cur.liar>=LIAR_MIN && !(((past[0]||{}).a||[])[10]>=LIAR_MIN)) T.liar++;
-            T.promise=ovdPromiseBroken(sRec, past, Date.now());
-            const bi=ovdBlockInfo(cycles, blockNow);
-            r={...T, blockNow, blocks:bi.n, blockLast:bi.last, blockTag:bi.tag, nOut:cycles.filter(out).length,
-               cycles, nCycles:cycles.length, nFull:cycles.filter(c=>c.full).length, stance:nowStance, cur};
-            r.v=verdict(r); r.tags=tagsOf(r, name);
-        }
-        st.cache.set(k, r);
-        return r;
-    }
-    const chip=v=>{ const c=V[v]; return c ? `<span style="background:${c.bg};color:${c.fg};border-radius:10px;padding:0 6px;font-weight:800" title="${esc(c.d)}">${c.e} ${c.t}</span>` : ''; };
-    const SAME_AS={own:'transit', zero:'zero', liar:'liar', promise:'promise', norep:'norep', over:'over', ok:'ok'};   // tag already shown by the main chip
-    const tagIcons=r=>r.tags.filter(t=>t!==SAME_AS[r.v] && t!=='ok' && !(t==='block' && r.blockNow)).map(t=>`<span title="${esc(TAGS[t].t+' — '+TAGS[t].d)}">${TAGS[t].e}</span>`).join('');
-    function ovdBadge(name){
-        const r=ovdFor(name); if(!r) return '';
-        const p=[];
-        if(r.blockNow) p.push(chip('block'));   // status beside the verdict (v5)
-        if(r.v) p.push(chip(r.v));
-        const ic=tagIcons(r); if(ic) p.push(ic);
-        if(r.req) p.push(`جاب ${r.arr}/${r.req}`);
-        if(r.others) p.push(`غيره جاب ${r.others}`);
-        if(r.extra) p.push(`بلا طلب ${r.extra}${r.extraStill ? ` (واكف ${r.extraStill})` : ''}`);
-        if(r.nCycles>1) p.push(`على ${r.nCycles} دورات`);
-        return p.length ? `<div class="text-[10px] mt-0.5" style="color:#4b5563">⚖️ ${p.join(' · ')}</div>` : '';
-    }
-    // tag chips with counts over the list the other filters left (AND between pressed chips)
-    function syncBar(list){
-        const bar=document.getElementById('ovdTagBar'); if(!bar) return;
-        const ready=ovdFor('')!==undefined;
-        if(!ready){ bar.innerHTML=''; return; }
-        const n={}; Object.keys(TAGS).forEach(t=>n[t]=0);
-        list.forEach(v=>{ const r=ovdFor(v.name); if(r) r.tags.forEach(t=>n[t]++); });
-        bar.innerHTML='<span class="font-bold">⚖️ إشارات:</span>'+Object.keys(TAGS).map(t=>{
-            const on=st.tags.has(t);
-            return `<button type="button" onclick="ovdTag('${t}')" title="${esc(TAGS[t].d)}" class="px-1.5 rounded border ${on?'border-gray-800 bg-gray-800 text-white':'border-gray-300 bg-white'}" style="${n[t]||on?'':'opacity:.45'}">${TAGS[t].e} ${TAGS[t].t} <b>${n[t]}</b></button>`;
-        }).join('');
-    }
-    function ovdFilter(list){
-        syncBar(list);
-        if(!st.filter && !st.tags.size) return list;
-        if(ovdFor('')===undefined) return list;   // nothing loaded → the filter would hide everything
-        return list.filter(v=>{
-            const r=ovdFor(v.name);
-            if(st.filter && (st.filter==='none' ? (r && r.v) : st.filter==='block' ? !(r && r.blockNow) : !(r && r.v===st.filter))) return false;
-            for(const t of st.tags) if(!(r && r.tags.includes(t))) return false;
-            return true;
-        });
-    }
-    const rerender=()=>{ try{ if(typeof window.__oloRerender==='function') window.__oloRerender(); }catch(e){ console.error('ovd rerender', e); } };
-    function ovdSet(val){ st.filter=val||''; rerender(); }
-    function ovdTag(t){ st.tags.has(t) ? st.tags.delete(t) : st.tags.add(t); rerender(); }
-    function ovdLabel(v, blockNow){ const t=V[v] ? V[v].t : ''; return blockNow ? (t ? V.block.t+' · '+t : V.block.t) : (t || '—'); }
-    function ovdFilterText(){
-        const f=[]; if(st.filter) f.push('الحكم: '+(st.filter==='none' ? 'ماكو حكم' : V[st.filter].t));
-        if(st.tags.size) f.push('إشارات: '+[...st.tags].map(t=>TAGS[t].t).join(' + '));
-        return f.join(' · ');
-    }
-    function ovdRenderDetail(){
-        const box=document.getElementById('ovdDetail'); if(!box) return;
-        const name=appState.selectedVendor;
-        if(!name || !appState.orders.some(o=>o.vendor===name)){ box.classList.add('hidden'); box.innerHTML=''; return; }
-        const r=ovdFor(name);
-        box.classList.remove('hidden');
-        if(r===undefined){ box.innerHTML='<div class="text-xs" style="color:#b45309">⚖️ شيت الديلفري والأرشيف فاضيين — زامن الديلفري حتى يطلع الحكم</div>'; return; }
-        if(!r){ box.innerHTML='<div class="text-xs" style="color:#6b7280">⚖️ هذا المكتب ما إله صفوف بشيت الديلفري ولا بالأرشيف</div>'; return; }
-        const c=V[r.v], cur=r.cur;
-        const cell=(t,n,fg)=>`<td style="padding:3px 6px;border:1px solid #e5e7eb;text-align:center"><div style="font-size:10px;color:#6b7280">${t}</div><div style="font-weight:800;color:${n ? fg : '#9ca3af'}">${n}</div></td>`;
-        const sec=(title,arr,fn)=>arr && arr.length ? `<details class="mt-1"><summary class="cursor-pointer text-xs font-bold">${title} (${arr.length})</summary><div class="text-xs mt-1" style="line-height:1.7">${arr.map(fn).join('<br>')}</div></details>` : '';
-        const th=s=>`<th style="padding:2px 5px;border:1px solid #e5e7eb;background:#f3f4f6;font-weight:700">${s}</th>`;
-        const td=s=>`<td style="padding:2px 5px;border:1px solid #e5e7eb;text-align:center">${s}</td>`;
-        const cyc=r.cycles.map(x=>{ const a=x.a, q=v=>x.full ? v : '—';
-            return `<tr>${td(esc(x.day))}${td(a[0])}${td(a[1])}${td(q(a[4]))}${td(q(a[5]))}${td(q(a[6]))}${td(a[8] ? esc(stanceLabel(a[8])) : '—')}</tr>`; }).join('');
-        const tags=r.tags.map(t=>`<span class="px-1.5 rounded border border-gray-300 bg-white" title="${esc(TAGS[t].d)}">${TAGS[t].e} ${TAGS[t].t}</span>`).join(' ');
-        const defs=Object.keys(V).filter(k=>k!=='block').map(k=>`${V[k].e} <b>${V[k].t}</b>: ${esc(V[k].d)}`).join('<br>')
-            +`<br><br>${V.block.e} <b>${V.block.t}</b> (حالة جنب الحكم، مو حكم): ${esc(V.block.d)}`;
-        const tdefs=Object.keys(TAGS).map(k=>`${TAGS[k].e} <b>${TAGS[k].t}</b>: ${esc(TAGS[k].d)}`).join('<br>');
-        box.innerHTML=`<div style="border:1px solid ${c ? c.fg+'44' : '#e5e7eb'};background:${c ? c.bg+'66' : '#f9fafb'};border-radius:12px;padding:8px 10px">
-            <div class="flex flex-wrap items-center gap-2 text-sm"><b>⚖️ الحكم:</b> ${r.blockNow ? chip('block')+' ' : ''}${c ? chip(r.v)+` <span class="text-xs">${esc(c.d)}</span>` : '<span class="text-xs text-gray-500">ماكو حكم — ماكو طلبية ولا وصولات محسوبة لهذا المكتب</span>'}</div>
-            ${tags ? `<div class="flex flex-wrap gap-1 text-xs mt-1"><b>إشارات:</b> ${tags}</div>` : ''}
-            ${r.blocks ? `<div class="text-xs mt-1">⛔ كان عليه بلوك بـ${r.blocks} دورة (آخرها: ${esc(r.blockLast)})${r.nOut ? ` · ${r.nOut} دورة بلوك ما جاب بيها شي ما تنحسب بالأداء` : ''}${r.blockTag || r.blockNow ? '' : ' · مرّت بعدها دورتين نظيفات'}</div>` : ''}
-            ${r.stance ? `<div class="text-xs mt-1">📌 الموقف: <b>${esc(stanceLabel(r.stance))}</b>${(appState.officeStance||{})[okey(name)] && !(appState.officeStance[okey(name)]||{}).stance ? ' (قديم — انمسح لما وصل شي)' : ''}</div>` : ''}
-            ${r.req || r.extra ? `<div class="overflow-auto mt-2"><table class="text-xs" style="border-collapse:collapse;min-width:100%"><tr>
-                ${cell('طلبت', r.req, '#111827')}${cell('جاب منه', r.arr, '#15803d')}${cell('زايد', r.over, '#1d4ed8')}${cell('ناقص الكمية', r.partial, '#a16207')}
-                ${cell('ما جاب — موجود بالسوق', r.others, '#7c2d12')}${cell('ما جاب — نفاذ مؤكد', r.nobody, '#6b7280')}${cell('ما جاب — بلا دليل نفاذ', r.unknown, '#9a3412')}
-                ${cell('بلا طلب', r.extra, '#6b21a8')}${cell('بلا طلب واكف', r.extraStill, '#b91c1c')}</tr></table></div>
-                ${r.req ? `<div class="text-xs mt-1">📊 جاب <b>${Math.round(100*(r.bench && r.fillNow!=null ? r.fillNow : r.arr/r.req))}%</b> من طلبي${r.bench && r.nCycles>1 ? ' بهالدورة' : ''} · ${r.bench ? `المكاتب اللي جابت شي بهالدورة (${r.bench.n}): النص الوسط بين ${Math.round(100*r.bench.lo)}% و${Math.round(100*r.bench.hi)}%، والوسط ${Math.round(100*r.bench.med)}%` : 'البيانات قليلة للمقارنة — الحد 70%'}</div>` : ''}
-                <div class="text-[10px] text-gray-500 mt-0.5">مجموع ${r.nCycles} دورة${r.nCycles>r.nFull ? ` (${r.nCycles-r.nFull} منها قديمة: بيها طلبت/جاب بس)` : ''}</div>` : ''}
-            ${cur && Object.keys(cur.by).length>1 ? `<details class="mt-1" open><summary class="cursor-pointer text-xs font-bold">🏢 مكاتب المجموعة — الحكم للمجموعة كلها (نفس الشركة/المخزن) (${Object.keys(cur.by).length})</summary><div class="overflow-auto mt-1"><table class="text-xs" style="border-collapse:collapse;min-width:100%">
-                <tr>${th('المكتب')}${th('طلبت')}${th('جاب')}${th('نسبة')}${th('موجود بالسوق')}${th('نفاذ مؤكد')}${th('بلا دليل')}${th('بلا طلب')}</tr>${Object.entries(cur.by).sort((a,b)=>b[1].req-a[1].req).map(([o,b])=>`<tr>${td(esc(o))}${td(b.req)}${td(b.arr)}${td(b.req ? Math.round(100*b.arr/b.req)+'%' : '—')}${td(b.others)}${td(b.nobody)}${td(b.unknown)}${td(b.extra)}</tr>`).join('')}</table></div></details>` : ''}
-            ${r.cycles.length>1 ? `<details class="mt-1"><summary class="cursor-pointer text-xs font-bold">📚 كل دورة لحالها (${r.cycles.length})</summary><div class="overflow-auto mt-1"><table class="text-xs" style="border-collapse:collapse;min-width:100%">
-                <tr>${th('الدورة')}${th('طلبت')}${th('جاب')}${th('غيره جاب')}${th('محد جاب')}${th('بلا طلب')}${th('الموقف')}</tr>${cyc}</table></div></details>` : ''}
-            ${cur ? `<div class="text-xs font-bold mt-2">🧾 مواد الدورة الحالية (شيت الديلفري):</div>
-            ${sec('🔴 كال «غير متوفرة» ونفس المكتب باعها خلال '+LIAR_DAYS+' أيام بعدها (سجل الشراء)', cur.L.liar, e=>`${esc(e.item)} <span style="color:#6b7280">(انشرت منه ${esc(e.d)})</span>`)}
-            ${sec('🟤 ما جابها وهي موجودة بالسوق', cur.L.others, e=>`${esc(e.item)} <span style="color:#6b7280">(طلبت ${esc(e.req)} — ${esc(e.who.join('، '))})</span>`)}
-            ${sec('🌫️ نفاذ مؤكد (انطلبت من أكثر من مكتب أو كال «غير متوفرة»، ومحد باعها بآخر '+MARKET_DAYS+' يوم)', cur.L.nobody, e=>`${esc(e.item)} <span style="color:#6b7280">(طلبت ${esc(e.req)})</span>`)}
-            ${sec('❔ ما جابها وماكو دليل نفاذ (تنحسب تقصير)', cur.L.unknown, e=>`${esc(e.item)} <span style="color:#6b7280">(طلبت ${esc(e.req)})</span>`)}
-            ${sec('🧊 بلا طلب وواكفة', cur.L.extraStill, e=>`${esc(e.item)} <span style="color:#6b7280">(وصل ${esc(e.arr)} · صرف شهري ${e.mov})</span>`)}
-            ${sec('🟣 بلا طلب بس متحركة', cur.L.extraMov, e=>`${esc(e.item)} <span style="color:#6b7280">(وصل ${esc(e.arr)} · صرف شهري ${e.mov})</span>`)}
-            ${sec('✅ وصلت وشيت الديلفري ما مسكها', cur.L.logArr, e=>`${esc(e.item)} <span style="color:#6b7280">(طلبت ${esc(e.req)} — ${esc(e.via)})</span>`)}
-            ${sec('🟠 زايدة عن المطلوب', cur.L.over, e=>`${esc(e.item)} <span style="color:#6b7280">(طلبت ${esc(e.req)} ← وصل ${esc(e.arr)})</span>`)}
-            ${sec('➖ ناقصة الكمية', cur.L.partial, e=>`${esc(e.item)} <span style="color:#6b7280">(طلبت ${esc(e.req)} ← وصل ${esc(e.arr)})</span>`)}` : ''}
-            <details class="mt-1"><summary class="cursor-pointer text-[11px] text-gray-500">شلون ينحسب الحكم؟</summary><div class="text-[11px] mt-1" style="line-height:1.7">
-            <b>الحكم الرئيسي</b> = أول قاعدة تنطبق بهالترتيب:<br>${defs}<br><br><b>الإشارات</b> (تنطبق أكثر من وحدة):<br>${tdefs}<br><br>
-            «موجود بالسوق» = نفس المادة وصلت من مكتب ثاني بنفس شيت الديلفري، أو انشرت من مكتب ثاني بآخر ${MARKET_DAYS} يوم (سجل الشراء) ·
-            «جاب» = وصلت بشيت الديلفري، أو انشرت من نفس المكتب بآخر ${ARR_DAYS} يوم (سجل الشراء) ·
-            «نفاذ مؤكد» = دليل صريح بس: انطلبت من أكثر من مكتب أو المكتب كال «غير متوفرة»، ومحد باعها بآخر ${MARKET_DAYS} يوم — التطبيق يوزّع كل مادة على مكتب واحد، فـ«محد ثاني جابها» وحدها ما تثبت نفاذ ·
-            «المعتاد» = نسبة اللي جابه من طلبي مقارنة بالمكاتب اللي طلبت منها 20+ مادة وجابت شي بنفس الدورة: أحسن ربع = فوق، أسوأ ربع = دون، والباقي ضمن (أقل من 20 مكتب → الحد 70%). مكتب طلبت منه أقل من ${MIN_REQ} مواد = عيّنة صغيرة ·
-            «واكف» = صرف شهري أقل من ${STILL} · «كذاب» و«وعد ما وفى» يحسبون من وقت الموقف — المواقف المسجّلة قبل 8 تشرين الثاني 2026 بلا وقت، فما ينحكم عليها «كذاب» ·
-            الدورات = الدورة الحالية + كل أرشفة (التطبيق يحتفظ بآخر 5). الأرشفات القديمة قبل هذا التحديث بيها «طلبت / جاب» بس.</div></details>
-        </div>`;
-    }
-    Object.assign(window, { ovdFor, ovdBadge, ovdFilter, ovdSet, ovdTag, ovdLabel, ovdFilterText, ovdRenderDetail, ovdSnapshotSummary });
 })();
 // ===== Offers & Big Quotas tab (2026-10-13)
 // Source: Sheet3 (all items) + Sheet2 (vendors). Same join as CreateSheet4 (Module70) without its DRUGS / 35-day filter.
@@ -25665,7 +25231,7 @@ function oloPickParts(own, same, isActive, linked, nActive){
             const on=f.cats.has(k);
             return `<button type="button" onclick="${P}ToggleCat('${k}')" class="ios-btn text-xs px-2 py-1 font-bold" style="${on?'background:#9a3412;color:#fff':'background:#fff;border:1px solid #d1d5db;color:#374151'}">${l} <span style="background:${on?'rgba(255,255,255,.25)':'#f3f4f6'};border-radius:8px;padding:0 5px;margin-inline-start:2px">${fmtN(catN[k]||0)}</span></button>`;
         }).join('');
-        el('Cards').innerHTML=V.cards.map(([k,l,fg,bg])=>{
+        el('Cards').innerHTML=V.cards.filter(c=>c[0]!=='shOpen' || f.card==='shOpen').map(([k,l,fg,bg])=>{
             const on=f.card===k;
             return `<button type="button" onclick="${P}Card('${k}')" class="ios-btn text-xs px-3 py-2 font-bold" style="background:${bg};color:${fg};border:2px solid ${on?fg:'transparent'}">${l} <span style="background:rgba(255,255,255,.7);border-radius:8px;padding:0 6px;margin-inline-start:4px">${fmtN(V.cardCounts[k]||0)}</span></button>`;
         }).join('');
