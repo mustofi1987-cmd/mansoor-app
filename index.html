@@ -110,7 +110,7 @@
         .hdr-btn { background:var(--fill) !important; color:var(--text) !important; }
         .hdr-btn:hover { background:var(--fill-hover) !important; filter:none; }
         .more-wrap { position:relative; }
-        .more-menu { position:absolute; left:0; top:calc(100% + 8px); width:min(560px, calc(100vw - 24px)); max-height:calc(100vh - 120px); overflow-y:auto;
+        .more-menu { position:absolute; right:0; left:auto; top:calc(100% + 8px); width:min(560px, calc(100vw - 24px)); max-height:calc(100vh - 120px); overflow-y:auto;
             background:var(--surface); border-radius:14px; box-shadow:var(--shadow-pop); padding:8px; display:grid; grid-template-columns:1fr 1fr; gap:2px 10px; }
         .more-menu[hidden] { display:none; }
         .more-menu h4 { font-size:11.5px; font-weight:700; color:var(--text-3); margin:8px 10px 4px; }
@@ -533,7 +533,23 @@
     window.debounceRender=function(fn, ms){ let t=null; return function(...a){ clearTimeout(t); t=setTimeout(()=>fn.apply(this,a), ms||180); }; };
     // 2026-10-19: قائمة «⋯ المزيد» بالهيدر — شكل بس، بلا state. delegation على document (bubble) حتى مستمعات الأزرار (بالـid) تشتغل أول ثم تنسد القائمة
     (function(){
-        function setOpen(menu,btn,open){ menu.hidden=!open; btn.setAttribute('aria-expanded',String(open)); }
+        function fitMenu(menu){
+            menu.style.transform=''; menu.style.maxHeight='';
+            const r=menu.getBoundingClientRect(), gap=8;
+            const shift=Math.max(gap-r.left,Math.min(0,window.innerWidth-gap-r.right));
+            if(shift) menu.style.transform='translateX('+shift+'px)';
+            const bar=document.getElementById('tabBar');
+            const reserve=bar && getComputedStyle(bar).display!=='none' ? bar.getBoundingClientRect().height : 0;
+            menu.style.maxHeight=Math.max(0,window.innerHeight-r.top-reserve-gap)+'px';
+        }
+        function setOpen(menu,btn,open){
+            menu.hidden=!open; btn.setAttribute('aria-expanded',String(open));
+            if(open) fitMenu(menu);
+        }
+        window.addEventListener('resize',function(){
+            const menu=document.getElementById('moreMenu');
+            if(menu && !menu.hidden) fitMenu(menu);
+        });
         document.addEventListener('click',function(e){
             const menu=document.getElementById('moreMenu'), btn=document.getElementById('moreMenuBtn');
             if(!menu||!btn) return;
@@ -1784,6 +1800,7 @@
           <div class="fgrp" style="--c:#0d9488" title="عرض وطباعة هذا التبويب بس — ما يغيّر الطلبية ولا الإرسال ولا متابعة الوصول. فاضي = بلا حد"><span class="fgl">📈 الصرف والتغطية</span>
             <label class="text-sm flex items-center gap-1" title="المادة بلا حركة أو كميتها Check = صفر (نفس فلتر المكاتب، بس مستقل عنه)">🙈 أخفِ اللي صرفها الشهري <select id="globalMonOp" class="ios-input text-sm" style="width:auto;padding:2px 4px" onchange="gvRangeSet('monOp',this.value)"><option value="">—</option><option value=">=">≥</option><option value="<=">≤</option><option value="=">=</option></select> <input type="number" min="0" id="globalMonVal" class="ios-input w-16 text-sm" placeholder="رقم" oninput="gvRangeSet('monVal',this.value)"></label>
             <label class="text-sm flex items-center gap-1" title="يخفي المواد اللي رصيدها يغطي أكثر من هذا العدد من الأيام (عمود التغطية من CompareSheet)">🙈 تغطية أكثر من <input type="number" min="0" id="globalCovMax" class="ios-input w-16 text-sm" placeholder="—" oninput="gvRangeSet('covMax',this.value)"> يوم</label>
+            <label class="text-sm flex items-center gap-1" title="عرض وطباعة هذا التبويب بس — ما يغيّر الطلبية. الضمّ/الإخفاء من شريط التغطية بتبويب المكاتب">عرض <select id="globalPhView" class="ios-input text-sm w-auto" onchange="gvRangeSet('phView',this.value)"><option value="">الكل</option><option value="P">🪦 الوهمي بس</option><option value="S">⚠️ المشكوك بس</option><option value="L">📦 الضايعة (جرد) بس</option><option value="A">🪦⚠️📦 كل المعلّم</option></select></label>
           </div>
           <div class="fgrp" style="--c:#b91c1c"><span class="fgl">💲 أسعار النت</span>
             <select id="globalNetFilter" class="ios-input text-sm w-auto" title="مقارنة سعر النت بين المكاتب الأخرى لنفس المادة — يحتاج مزامنة 💲 أسعار نت"><option value="">💲 فرق السعر: الكل</option><option value="warn">⛔ أرخص عند غيره (≥ العتبة)</option><option value="any">أرخص عند غيره (أي فرق)</option><option value="odd">⚠️ فرق كبير ≥ 70% (تأكد من السعر)</option><option value="best">✓ هذا الأرخص</option><option value="nocmp">بلا سعر للمقارنة</option><option value="hideDear">🙈 اخفِ المكاتب الأغلى</option><option value="review">🔍 مواد المراجعة (موقوفة بوضع الإرسال)</option></select>
@@ -3572,19 +3589,21 @@ window.quickExclude=function(material, vendor){
 
 // appState.orders = عرض appState.ordersRaw بعد إسقاط أزواج (مادة،مكتب) المستثناة — يُعاد حسابه بعد أي استيراد أو تغيير بالاستثناءات
 function applyExcludeFilter(){
-    const p=covPolicy(); let hid=0, chg=0, lock=0, withCv=0, fk=0, pc=0;
+    const p=covPolicy(); let hid=0, chg=0, lock=0, withCv=0, fk=0, pc=0, ph=0, phHid=0, phP=0, phS=0;
     const pcHit=pcBuildIndex(appState.ordersRaw), pcVendors=new Set(), covHid=new Set();
     appState.orders=(appState.ordersRaw||[]).filter(o=>!isExcluded(o.itemName,o.vendor)).filter(o=>{
         if(pcHit && pcHit(o.itemName,o.vendor)){ pc++; pcVendors.add(o.vendor); return false; }
         if(!o.cv) return true;
         withCv++; if(covIsFake(o)) fk++;
+        const pk=phKind(o);
+        if(pk==='P'||pk==='S'){ ph++; if(pk==='P') phP++; else phS++; if(pk==='P'?!p.phInclP:!p.phInclS){ phHid++; covHid.add(o.id); return false; } } // 📦 L ما ينخفي — علامة جرد بس
         if(!covApply(o,p)){ hid++; covHid.add(o.id); return false; }
         if(o._covChanged) chg++;
         else if(o.cv.type!=='Normal' && !o.isCheck) lock++;
         return true;
     });
     applyExcludeFilter._covHiddenIds=covHid; // اللي شالتها السياسة بالذات (مو الاستثناء/الإلغاء السعري) — يقراها سجل المُرسَل
-    applyExcludeFilter._stats={hid,chg,lock,withCv,fk,pc,total:(appState.ordersRaw||[]).length};
+    applyExcludeFilter._stats={hid,chg,lock,withCv,fk,pc,ph,phHid,phP,phS,total:(appState.ordersRaw||[]).length};
     if(withCv) computeOtherVendors(appState.orders); // «مكاتب أخرى» تتبع اللي باقي بالطلبية فعلاً
     // طلبية بلا بيانات تغطية: «مكاتب أخرى» ما تنعاد فوق، فالمكتب الملغى سعرياً يبقى مذكور — تنعاد هنا، وترجع لأصلها (كل الصفوف) لما تنرجَّع الإلغاءات
     else if(pc || applyExcludeFilter._hadPc) computeOtherVendors(pc ? appState.orders : (appState.ordersRaw||[]));
@@ -3604,13 +3623,42 @@ window.applyExcludeFilter=applyExcludeFilter;
 // المقفولة (رقمها = الإكسل دائماً): FAKE* · Phantom · Apple Transfer · Apple Trigger · Check · أي كمية معدّلة يدوياً —
 // لأن معدّل الـFAKE منفوخ: إعادة حسابه بالهدف ترجّع الرقم الغلط (Agiolax: 480 مصحَّح → 9,689 لو انحسب).
 // ⚠️ قفل الـFAKE صار اختياري (2026-10-03): tgtFake=true يخلي الهدف يعيد حسابه من المباع الفعلي (شوف covApply). الافتراضي مقفول.
-const COV_POLICY_DEFAULT={covOn:false,covMaxAt:15,covMaxNo:15,tgtOn:false,tgtAt:60,tgtNo:45,tgtFake:false,keepShare:true};
+// 🪦 أصناف الرصيد المشكوك (Module7 X → CompareSheet R، قواعد v2 مصطفى 2026-12-20): P وهمي 6 أشهر+ (وCheck) · S مشكوك (المفروض خلص) · L ضايعة 11+ للجرد
+function phKind(o){ const f=o&&o.cv&&o.cv.ph; return !f?'':f==='SUSPECT'?'S':f==='LOST'?'L':(f==='PHANTOM'||f==='PHANTOM-CHECK')?'P':''; }
+// ✔ «موجودة» (مصطفى 2026-12-20، اقتراح 1): المادة اللي انجردت وطلعت حقيقية ما تنعلّم 60 يوم. التطبيق يحفظها (ph_phantomOk)
+// ويصدّرها ملف Downloads\phantom_ok_*.csv (اسم<TAB>تاريخ) يقراه Module7 بالماستر الجاي — ما يغيّر الطلبية الحالية.
+const PH_OK_KEY='ph_phantomOk', PH_OK_DAYS=60;
+function phOkName(n){ return String(n||'').replace(/^ +| +$/g,'').replace(/ {2,}/g,' '); } // = Excel Trim: مسافات عادية بس (Codex v2 #2)
+function phOkMap(){ let m={}; try{ m=JSON.parse(localStorage.getItem(PH_OK_KEY)||'{}')||{}; }catch(_){ m={}; }
+    const lim=Date.now()-PH_OK_DAYS*864e5; for(const k of Object.keys(m)) if(!(Date.parse(m[k])>=lim)) delete m[k]; return m; }
+function phOkHas(o){ return !!phOkMap()[phOkName(o&&o.itemName)]; }
+document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-ph-ok]'); if(!b) return; e.preventDefault(); e.stopPropagation();
+    const m=phOkMap(), k=phOkName(b.dataset.phOk);
+    if(m[k]) delete m[k]; else m[k]=new Date().toISOString().slice(0,10);
+    localStorage.setItem(PH_OK_KEY, JSON.stringify(m));
+    b.textContent=m[k]?'✔ موجودة':'موجودة؟'; b.style.opacity=m[k]?'1':'.55';
+    showToast(m[k]?'✔ انحفظت «موجودة» — صدّر القائمة قبل الماستر الجاي':'↺ انشالت من «موجودة»');
+},true);
+window.phOkExport=function(){
+    const m=phOkMap(), ks=Object.keys(m); localStorage.setItem(PH_OK_KEY, JSON.stringify(m));
+    // قائمة فارغة تنصدّر هم — حتى تغطي ملف أقدم بـDownloads بعد إلغاء آخر مادة (Codex v2 #3)
+    const blob=new Blob([ks.map(k=>k+'\t'+m[k]).join('\r\n')+(ks.length?'\r\n':'')],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='phantom_ok_'+new Date().toISOString().slice(0,10)+'.csv';
+    document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
+    showToast(`⬇️ ${ks.length} مادة «موجودة» — Module7 يقراها من Downloads بالماستر الجاي`);
+};
+function phBalTxt(o){ const c=o.cv||{}; const f=v=>(typeof v==='number'&&isFinite(v))?String(Math.round(v*10)/10):'—'; return `${f(c.tot)} (🍎${f(c.app)} + 🏬${f(c.bal)})`; }
+const COV_POLICY_DEFAULT={covOn:false,covMaxAt:15,covMaxNo:15,tgtOn:false,tgtAt:60,tgtNo:45,tgtFake:false,keepShare:true,phInclP:true,phInclS:true};
+// 🪦 phIncl/phOnly (مصطفى 2026-12-20، REQ-phantom-stock-1220): مشكوك الرصيد الوهمي (CompareSheet R من Module7 X) — يضمّه/يخفيه من الطلبية. «المشكوك بس» فلتر عرض بالفيندور الشامل (globalFilters.phOnly) — مو هنا: هنا يغيّر الإرسال (Codex stage3 #1).
 // FAKE صار فلتر عرض (🚩 FAKE بجداول التبويبين، مثل «مكاتب أخرى») — مو جزء من السياسة اللي تغيّر الطلبية
 function covPolicy(){
     if(!appState.covPolicy){
         let p={}; try{ p=JSON.parse(localStorage.getItem('ph_covPolicy')||'{}')||{}; }catch(_){}
         // ترحيل: حدّ واحد قديم (covMax) → حدّين مفحوص/غير مفحوص (2026-10-02)
         if(p.covMax!=null){ if(p.covMaxAt==null) p.covMaxAt=p.covMax; if(p.covMaxNo==null) p.covMaxNo=p.covMax; delete p.covMax; }
+        delete p.phOnly; // نسخة تجريبية قديمة كانت تحفظه بالسياسة — ما يبقى
+        if('phIncl' in p){ if(!('phInclP' in p)) p.phInclP=p.phIncl; if(!('phInclS' in p)) p.phInclS=p.phIncl; delete p.phIncl; } // v1 → وهمي/مشكوك كل واحد لحاله
         delete p.fake; // إعداد قديم من لما كان FAKE بالسياسة — ما يبقى يخفي مواد من الطلبية
         appState.covPolicy=Object.assign({},COV_POLICY_DEFAULT,p);
     }
@@ -3655,6 +3703,9 @@ function covBadge(o){
     if(!o||!o.cv) return '';
     let h='';
     if(o._covChanged) h+=` <span class="cov-badge" style="background:#e0f2fe;color:#0369a1" title="رقم الإكسل الأصلي قبل فلتر الهدف">إكسل ${escapeHtml(String(o.xlQty))}</span>`;
+    { const pk=phKind(o); if(pk){ const B={P:['#f3e8ff','#6b21a8',o.cv.ph==='PHANTOM-CHECK'?'🪦 وهمي Check':'🪦 وهمي 6 أشهر+','ما انباعت 6 أشهر+ — الرصيد انحسب صفر'],S:['#fef3c7','#b45309','⚠️ مشكوك','المفروض خلصت حسب الصرف — الرصيد انحسب صفر'],L:['#e0f2fe','#0369a1','📦 ضايعة — جرد','رصيد 11+ ما انباع 6 أشهر+ — للجرد، الكمية ما تغيّرت']}[pk];
+        h+=` <span class="cov-badge" style="background:${B[0]};color:${B[1]}" title="${escapeHtml(B[3])} · الرصيد ${escapeHtml(phBalTxt(o))} · آخر بيع ${escapeHtml(o.cv.last||'أبد')} (Module7)">${B[2]}</span>`;
+        const ok=phOkHas(o); h+=` <button type="button" class="cov-badge" data-ph-ok="${escapeHtml(o.itemName||'')}" style="background:#dcfce7;color:#166534;border:0;cursor:pointer;opacity:${ok?1:.55}" title="انجردت وطلعت موجودة فعلاً؟ — ما تنعلّم 60 يوم من الماستر الجاي (صدّر القائمة من شريط التغطية)">${ok?'✔ موجودة':'موجودة؟'}</button>`; } }
     if(covIsFake(o)) h+=` <span class="cov-badge" style="background:#fee2e2;color:#b91c1c" title="${escapeHtml(o.cv.type)} — رقمها مصحَّح بالإكسل، ومقفول إلا إذا مأشّر «الهدف يشمل الفيك»">FAKE</span>`;
     return h;
 }
@@ -4018,6 +4069,8 @@ function covRenderBars(){
         <div class="cov-row${p.tgtOn?' on':''}" style="--c:#0369a1"><label class="cov-lbl"><input type="checkbox" data-cov-chk="tgtOn" ${p.tgtOn?'checked':''}> 🎯 الهدف (كم يوم تغطّي الطلبية)</label>${nums('tgtAt','tgtNo')}
             <label class="cov-sub" title="مطفي: الفيك يبقى على رقم الإكسل. مأشّر: ينحسب بالهدف من المباع الفعلي (هدف 50 يوم = رقم الإكسل). الكميات المعدّلة يدوياً ما تتغير بالحالتين."><input type="checkbox" data-cov-chk="tgtFake" ${p.tgtFake?'checked':''}> يشمل الفيك <i>— من المباع الفعلي · المعدّلة يدوياً تبقى</i></label></div>
         <div class="cov-row on" style="--c:#6d28d9"><span class="cov-lbl">🤝 الحصة</span>${seg('keepShare',true,'تبقى دائماً')}${seg('keepShare',false,'تنفلتر')}</div>
+        <div class="cov-row on" style="--c:#6b21a8" title="وهمي (Module7): رصيد المنصور 1–10 وما انباعت 6 أشهر+ — الرصيد ينحسب صفر وتنطلب كاملة (أقل شي 20)؛ إذا ما إلها صرف أبد تطلع Check"><span class="cov-lbl">🪦 وهمي 6 أشهر+ (${s.phP||0})</span>${seg('phInclP',true,'ضمّه ويا الطلبية')}${seg('phInclP',false,'أخفيه')}<span style="width:8px"></span><button type="button" class="ios-btn text-xs px-2 py-1" onclick="phOkExport()" title="ملف Downloads\phantom_ok_*.csv — المواد اللي علّمتها «✔ موجودة» ما تنعلّم 60 يوم بالماستر الجاي">⬇️ قائمة «موجودة» (${Object.keys(phOkMap()).length})</button></div>
+        <div class="cov-row on" style="--c:#b45309" title="مشكوك (Module7): رصيد 1–10، ما انباعت 2–5 أشهر، والصرف الشهري × الأشهر ≥ الرصيد (المفروض خلصت) — نص الكمية لهدف 135، كاملة لهدف 60"><span class="cov-lbl">⚠️ مشكوك (${s.phS||0})</span>${seg('phInclS',true,'ضمّه ويا الطلبية')}${seg('phInclS',false,'أخفيه')}</div>
         <div class="cov-foot"><span class="cov-status">${status}</span>
         <span class="cov-btns"><button type="button" class="cov-seg on" data-cov-apply="1" title="يطبّق الأرقام المكتوبة فوراً">✓ طبّق</button>
         <button type="button" class="cov-seg" data-cov-reset="1" style="color:#dc2626;border-color:rgba(220,38,38,0.4)" title="يطفي الفلاتر ويرجّع أرقام الإكسل (الكميات المعدّلة يدوياً تبقى)">↺ أرقام الإكسل</button></span></div>`;
@@ -4294,7 +4347,7 @@ function processOrders(rows){
         // L:Q من Module48 (2026-10-02): المعدل · الرصيد · التغطية · @ · نوع الرقم · الخام — أساس سياسة التغطية (covApply).
         // ملف قديم بلا هذي الأعمدة → cv=null والطلب ما يتأثر بالسياسة أبداً.
         const _cvNum=v=>parseFloat(String(v??'').replace(/,/g,''))||0;
-        const cv=(row[15]!=null&&String(row[15]).trim())?{avg:_cvNum(row[11]),bal:_cvNum(row[12]),cov:_cvNum(row[13]),at:_cvNum(row[14])===1,type:String(row[15]).trim(),raw:_cvNum(row[16])}:null;
+        const cv=(row[15]!=null&&String(row[15]).trim())?{avg:_cvNum(row[11]),bal:_cvNum(row[12]),cov:_cvNum(row[13]),at:_cvNum(row[14])===1,type:String(row[15]).trim(),raw:_cvNum(row[16]),ph:String(row[17]??'').trim(),a365:_cvNum(row[18]),last:String(row[19]??'').trim(),app:_cvNum(row[20]),tot:_cvNum(row[21])}:null; // ph = R «Phantom Flag» (2026-12-20)
         orders.push({ id:Math.random().toString(36).substr(2,9), itemName:name, requiredQty:reqRaw, requiredQtyNum:reqNum, isCheck, xlQty:reqRaw, cv, currentGap1:gaps.gap1, currentGap2:gaps.gap2, vendor, company:row[9]?.toString().trim()||'', share });
     }
     computeOtherVendors(orders);
@@ -5387,6 +5440,7 @@ function globalFilteredItems(){
     // 🙈 أخفِ اللي صرفها ≥/≤/= N — نفس قاعدة المكاتب (sendMonthly: بلا حركة/Check = صفر) بس حالة مستقلة (طلب مصطفى 2026-11-02)
     if(gvMonOn()) all=all.filter(o=>!sendMonHit(sendMonthly(o), f.monOp, f.monVal));
     if(f.covMax!=null) all=all.filter(o=>!o.cv || !(o.cv.cov>f.covMax));
+    if(f.phView) all=all.filter(o=>{ const k=phKind(o); return f.phView==='A' ? !!k : k===f.phView; }); // 🪦⚠️📦 عرض بس (2026-12-20)
     // 🔍 مواد المراجعة: كل صفوف المادة اللي بيها صف موقوف بوضع الإرسال — المادة تنحسب على الطلبية كلها (مو المفلتر) حتى يطلع أخوها المرسَل وياها
     if(f.net==='review'){
         const held=new Set(appState.orders.filter(o=>!sendHeldAt(o) && sendHeldOv(o)).map(o=>o.itemName));
@@ -5426,6 +5480,7 @@ window.gvRangeSet=function(k, v){
     const f=appState.globalFilters, n=(v===''||v==null||!isFinite(Number(v))) ? null : Number(v);
     if(k==='monOp') f.monOp=SEND_MON_OPS[v] ? v : '';
     else if(k==='monVal'||k==='covMax') f[k]=n;
+    else if(k==='phView') f.phView=['P','S','L','A'].includes(v)?v:'';
     appState.globalPage=1; clearTimeout(gvRangeSet._t); gvRangeSet._t=setTimeout(renderGlobalView, 200);
 };
 function renderGlobalView(){
@@ -5506,7 +5561,7 @@ async function gvExportPDF(perOffice){
             bg: (o.share>0&&o.hasOtherVendors)?'#fdebd9':o.share>0?'#fde3e1':o.hasOtherVendors?'#ece6fb':'#ffffff',
             v:{ n:String(i+1), item:name, qty:String(o.requiredQty??'—'),
                 gap:`${Math.round(o.currentGap1||0)} / ${Math.round(o.currentGap2||0)}`,
-                avg:num(cv.avg), mbal:num(cv.bal), cov:num(cv.cov)==='—'?'—':num(cv.cov)+' يوم', type:cv.type?String(cv.type):'—',
+                avg:num(cv.avg), mbal:phKind(o)?phBalTxt(o):num(cv.bal), cov:num(cv.cov)==='—'?'—':num(cv.cov)+' يوم', type:(cv.type?String(cv.type):'—')+(phKind(o)?` · آخر بيع ${cv.last||'أبد'}`:''),
                 other:o.otherVendors||'—', share:o.share>0?String(o.share):'—', company:o.company||'—' }
         };
     };
@@ -5540,6 +5595,7 @@ function gvPdfNote(head){
     if(appState.phoneFilter==='with') tags.push('📞 بيها رقم (الأرخص بينها بس)'); else if(appState.phoneFilter==='without') tags.push('📞 بلا رقم');
     if(gvMonOn()) tags.push(`أخفِ صرف شهري ${SEND_MON_OPS[f.monOp]} ${f.monVal}`);
     if(f.covMax!=null) tags.push(`تغطية ≤ ${f.covMax} يوم`);
+    if(f.phView) tags.push({P:'🪦 الوهمي بس',S:'⚠️ المشكوك بس',L:'📦 الضايعة (جرد) بس',A:'🪦⚠️📦 كل المعلّم'}[f.phView]);
     if(!sendAtAll()) tags.push(sendAtLabel()); // الطباعة تتبع الجدول: بُعد الفحص بس (keepOv)
     if(p.covOn) tags.push(`تغطية ≤ ${p.covMaxAt}/${p.covMaxNo}`);
     if(p.tgtOn) tags.push(`هدف ${p.tgtAt}/${p.tgtNo}`);
@@ -22374,7 +22430,7 @@ window.onload=async()=>{
         document.getElementById('globalFakeFilter').value=''; appState.globalFilters.fake='';
         document.getElementById('globalNetFilter').value=''; appState.globalFilters.net='';
         ['globalMonOp','globalMonVal','globalCovMax'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
-        appState.globalFilters.monOp=''; appState.globalFilters.monVal=appState.globalFilters.covMax=null;
+        appState.globalFilters.monOp=''; appState.globalFilters.monVal=appState.globalFilters.covMax=null; appState.globalFilters.phView=''; { const c=document.getElementById('globalPhView'); if(c) c.value=''; }
         // 📞 الرقم مشترك ويه المكاتب — يرجع «الكل» من نفس زر هناك حتى تتحدث المقارنة والعدادات (Codex 2026-11-02)
         if(appState.phoneFilter && appState.phoneFilter!=='all'){ const pc=document.querySelector('#phoneFilterChips [data-pf="all"]'); if(pc) pc.click(); }
         appState.globalFilters.vendor=''; appState.globalFilters.item='';
