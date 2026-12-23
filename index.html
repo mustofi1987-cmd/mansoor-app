@@ -11828,6 +11828,23 @@ function qsReadAoaRaw(wb, sheetName){
     let aoa=XLSX.utils.sheet_to_json(wb.Sheets[sheetName],{header:1, defval:'', blankrows:false, raw:true});
     return aoa.map(r=>Array.isArray(r)?r.map(isoDate):r);
 }
+// BX_Sale_Data: تصدير أودو صار بأسماء تقنية (partner_id/name …) والمخزون والقراءة بالأسماء القديمة — نوحّدها وإلا الصفوف تختفي (2026-12-23)
+function bxCanonHeader(h){
+    const names={'partner_id/name':'Partner/Name','product_id/name':'Product/Name','invoice_id/date_invoice':'Invoice/Invoice Date','qty':'Qty','bonus_qty':'Bonus Qty'};
+    return Object.prototype.hasOwnProperty.call(names,h) ? names[h] : h;
+}
+function bxCanonRows(rows){
+    const old=['partner_id/name','product_id/name','invoice_id/date_invoice','qty','bonus_qty'];
+    for(const r of rows){
+        for(const k of old){
+            if(!(k in r)) continue;
+            const c=bxCanonHeader(k);
+            if(r[c]==null || r[c]==='') r[c]=r[k];
+            delete r[k];
+        }
+    }
+    return rows;
+}
 // فحص ما بعد المزامنة (المرحلة 1 — 2026-12-05): يقارن الشيت الجديد بالنسخة المحفوظة قبله. تحذير بس، ما يمنع الحفظ
 // (العتبات قرار مصطفى — opt). فاضي بعد ما كان بيه أسطر · نزول الأسطر > dropPct% · أعمدة اختفت.
 function syncSanity(prev, headers, n, opt){
@@ -16052,7 +16069,7 @@ window.onload=async()=>{
                 }
 
                 const saleAoa=qsReadAoaRaw(wb, saleName);
-                const headers=(saleAoa[0]||[]).map(h=>String(h||''));
+                const headers=(saleAoa[0]||[]).map(h=>bxCanonHeader(String(h||'')));
                 const dateCol=headers.find(h=>h.toLowerCase().includes('invoice date')) || headers[3];
                 const vendCol=headers.find(h=>h.toLowerCase()==='vendors') || headers[12];
                 const prodCol=headers.find(h=>/key_product_name/i.test(h)) || headers[0];
@@ -16079,7 +16096,7 @@ window.onload=async()=>{
                 if(silent && !(isoDay.test(newFrom) && isoDay.test(newTo))) throw new Error('تواريخ الملف مو بصيغة سنة-شهر-يوم ('+newFrom+' → '+newTo+') — ما ينستبدل بلا تأكيد');
 
                 const existing=await window.__excelStore.getSheet('BX_Sale_Data');
-                const oldRows=(existing && existing.rows) ? existing.rows : [];
+                const oldRows=bxCanonRows((existing && existing.rows) ? existing.rows : []);
                 const modeInp=document.querySelector('input[name="qsBonusMode"]:checked');
                 const mode=auto ? auto.mode : (modeInp ? modeInp.value : 'replace');
 
@@ -16862,12 +16879,13 @@ window.onload=async()=>{
         const del=new Set(chosen);
         const rec=await window.__excelStore.getSheet('BX_Sale_Data');   // قراءة طازجة قبل الكتابة — ما نكتب فوق مزامنة صارت والنافذة مفتوحة
         if(!rec || !rec.rows) return;
+        bxCanonRows(rec.rows);
         const kept=rec.rows.filter(r=>!del.has(ymOf(r)));
         if(!confirm('🗑 حذف نهائي من مخزون البونصات\n\n'+chosen.map(ym=>bonusMonthLabel(ym)+' — '+(counts[ym]||0).toLocaleString()+' صف').join('\n')+
             '\n\nينحذف: '+(rec.rows.length-kept.length).toLocaleString()+' صف • يبقى: '+kept.length.toLocaleString()+' صف\n\n'+
             '⚠️ بلا رجعة إلا بمزامنة ملف Excel يغطي هذي الأشهر — وأي مزامنة جاية ملفها يغطيها ترجّعها.\nتأشيرك وتعديلاتك اليدوية على الكارتات الحالية تنمسح.\n\nمتابعة الحذف؟')) return;
         showToast('⏳ جاري الحذف...');
-        await excelDbPut('BX_Sale_Data', {...rec, rows:kept, rowCount:kept.length});
+        await excelDbPut('BX_Sale_Data', {...rec, headers:(rec.headers||[]).map(bxCanonHeader), rows:kept, rowCount:kept.length});
         chosen.forEach(ym=>window.__bonusSelectedMonths.delete(ym));
         ['bonusFromDate','bonusToDate'].forEach(id=>{ const el=document.getElementById(id); if(el && del.has(el.value.slice(0,7))) el.value=''; });
         bonusMonthsApplyRange();
@@ -17213,13 +17231,20 @@ window.onload=async()=>{
     window.bonusMaterialsCheckAll=function(state){
         const pools=window.__bonusPools||[];
         if(!pools.length) return;
+        // «فعلي أو مكتب» يحتاج أسعار النت — بلاها ولا تأشير يتغيّر
+        const anyBonus = state==='anybonus';
+        if(anyBonus && !window.__bonusNet){ alert('أسعار النت ما مزامَنة — سوّي ⚡ مزامنة سريعة أول (بعد زر «أسعار نت مع بونص» بالإكسل).'); return; }
         bonusPushUndo();
         const nonZero = state==='nonzero';
-        pools.forEach(p=>{ p.enabled = nonZero ? p.bonus>0 : state; });
+        pools.forEach(p=>{ p.enabled = anyBonus ? (p.bonus>0 || bonusOfficeGaveBonus(p.product)) : (nonZero ? p.bonus>0 : state); });
         bonusRenderPools(pools, pools.reduce((s,p)=>s+p.rows.length,0));
         if(nonZero){
             const on=pools.filter(p=>p.enabled).length;
             showToast('✅ تأشّرت '+on.toLocaleString()+' مادة — '+(pools.length-on).toLocaleString()+' بونصها صفر بقت بلا تأشير');
+        }
+        if(anyBonus){
+            const on=pools.filter(p=>p.enabled).length;
+            showToast('✅ تأشّرت '+on.toLocaleString()+' مادة بيها بونص (فعلي أو مكتب) — '+(pools.length-on).toLocaleString()+' بقت بلا تأشير');
         }
     };
 
@@ -17668,7 +17693,18 @@ window.onload=async()=>{
     // مواد بلا بونص (طلب 2026-10-26): ملف المبيعات يدخل كل مواد المكتب (293 من 573 بونصها صفر) — زر يخفيها من الكارتات وطباعة المكاتب.
     // «صفر» = نسبة الكارت 0% (ولا بونص بأي بيانات مخزونة) وماكو بونص فعلي ولا مسحوب مسبقاً. عرض بس — الحسابات ما تتغيّر.
     const BONUS_ZERO_HIDE_KEY='bonus_zero_mat_hide_v1';
-    const bonusIsZeroMat=p=>!(p.pct>0) && !(p.bonus>0) && !(p.preTaken>0);
+    // مكتب (مو صيدلية) بآخر شراء منه بونص 1% أو أكثر بأسعار النت (طلب 2026-12-23). بلا مزامنة = false.
+    function bonusOfficeGaveBonus(product){
+        return (bonusNetOffices(product)||[]).some(o=>!o.pharm && o.vpct>=0.01-1e-9);
+    }
+    // خانة «البونص الطالع» بطباعة المتابعة: الطالع + قطع البونص اللي وصلتنا من المكاتب = المجموع، حتى لو الطالع صفر (2026-12-23)
+    function bonusOutText(out, got){
+        out=out||0; got=got||0;
+        if(!out && !got) return '—';
+        return out.toLocaleString()+' + '+got.toLocaleString()+' مكتب = '+(out+got).toLocaleString();
+    }
+    // مادة مكتبها منطي بونص مو «صفر» حتى لو الفعلي صفر — ما تنخفي.
+    const bonusIsZeroMat=p=>!(p.pct>0) && !(p.bonus>0) && !(p.preTaken>0) && !bonusOfficeGaveBonus(p.product);
     // فترة البونص (طلب 2026-10-27): من أول لآخر مبيع ببونص — صفوف الصيدليات المؤشَّرة + المقطوع على اسم المكتب (نفس «البونص الطالع»).
     // ضمن فلتر التاريخ الحالي. يوم/شهر/سنة (طلب 2026-10-27): «11/2/2026 → 28/9/2026»، أو يوم واحد، أو «—» بلا بونص.
     function bonusSpan(p){
@@ -17812,7 +17848,7 @@ window.onload=async()=>{
         const zBar=document.getElementById('bonusZeroBar');
         if(zBar){
             zBar.classList.toggle('hidden', !nZero);
-            zBar.innerHTML=`<button onclick="window.bonusZeroMatToggle()" class="text-[11px] font-bold" title="مادة نسبتها 0% وما إلها أي بونص — تختفي من الكارتات ومن طباعة المكاتب. الحسابات ما تتغيّر" style="border-radius:999px;padding:3px 10px;background:#fff;color:#475569;border:2px ${zHide?'solid':'dashed'} #475569">${zHide ? '🙈 المواد بلا بونص (0%): مخفية '+nZero.toLocaleString()+' — اضغط للإظهار' : '👁 المواد بلا بونص (0%): ظاهرة '+nZero.toLocaleString()+' — اضغط للإخفاء'}</button>`;
+            zBar.innerHTML=`<button onclick="window.bonusZeroMatToggle()" class="text-[11px] font-bold" title="مادة نسبتها 0% وما إلها أي بونص ولا مكتب منطيها بونص — تختفي من الكارتات ومن طباعة المكاتب. الحسابات ما تتغيّر" style="border-radius:999px;padding:3px 10px;background:#fff;color:#475569;border:2px ${zHide?'solid':'dashed'} #475569">${zHide ? '🙈 المواد بلا بونص (0%): مخفية '+nZero.toLocaleString()+' — اضغط للإظهار' : '👁 المواد بلا بونص (0%): ظاهرة '+nZero.toLocaleString()+' — اضغط للإخفاء'}</button>`;
         }
         if(!poolList.length){
             cont.innerHTML='<div class="text-center text-gray-400 py-10 text-sm">لا نتائج بهذا الفلتر</div>';
@@ -17938,7 +17974,8 @@ window.onload=async()=>{
         }
         empty.classList.add('hidden'); main.classList.remove('hidden');
 
-        const headers=rec.headers;
+        const headers=rec.headers.map(bxCanonHeader);
+        bxCanonRows(rec.rows);
         const find=re=>headers.find(h=>re.test(h));
         const keys={
             product: find(/key_product_name/i) || headers[0],
@@ -18503,10 +18540,11 @@ window.onload=async()=>{
         const COLOR={none:'#b91c1c', less:'#b45309', nopurch:'#475569', sec:'#6d28d9'};
         const colsFor=k=>k==='nopurch'
             ? [{k:'n',label:'ت',w:10},{k:'product',label:'اسم المادة',w:122},{k:'card',label:'نسبة الكارت',w:22},{k:'span',label:'فترة البونص',w:38},{k:'out',label:'البونص الطالع',w:91}]
-            : [{k:'n',label:'ت',w:10},{k:'product',label:'اسم المادة',w:122},{k:'deal',label:k==='sec' ? 'البونص من' : 'بونص المكتب',w:45},{k:'card',label:'نسبة الكارت',w:22},{k:'span',label:'فترة البونص',w:38},{k:'out',label:'البونص الطالع',w:46}];
+            : [{k:'n',label:'ت',w:10},{k:'product',label:'اسم المادة',w:102},{k:'deal',label:k==='sec' ? 'البونص من' : 'بونص المكتب',w:45},{k:'card',label:'نسبة الكارت',w:22},{k:'span',label:'فترة البونص',w:38},{k:'out',label:'البونص الطالع',w:66}];
         const mctx=document.createElement('canvas').getContext('2d'); mctx.font='bold 4.2px '+FONT;
         // لحد 4 أسطر (bonusWrapText يقص بـ… بس إذا الاسم أطول من 4 أسطر) — كل سطر زايد +3.6 مم
-        const prep=r=>{ r.lines=bonusWrapText(mctx, r.product, 122-4, 4); r.h=r.lines.length>1 ? ROW2_H+(r.lines.length-2)*LINE_GAP : ROW_H; };
+        const recvV=id=>(document.getElementById(id)||{}).value||'';
+        const prep=(r, w)=>{ r.got=window.npBonusUnits(r.product, recvV('bonusFromDate'), recvV('bonusToDate')); r.lines=bonusWrapText(mctx, r.product, w-4, 4); r.h=r.lines.length>1 ? ROW2_H+(r.lines.length-2)*LINE_GAP : ROW_H; };
 
         // ── توزيع الصفحات: شريط القسم + راس الجدول + شريط المكتب + أول سطر يدخلون سوية (ما يبقى عنوان وحده بأسفل الصفحة)
         const pages=[]; let pg=null, y=0;
@@ -18514,7 +18552,7 @@ window.onload=async()=>{
         const push=(it,h)=>{ it.y=y; pg.items.push(it); y+=h; };
         SECS.forEach(([k,label])=>{
             const list=secRows(k); if(!list.length) return;
-            list.forEach(prep);
+            list.forEach(r=>prep(r, k==='nopurch' ? 122 : 102));
             // الترتيب قبل الحجز — أول سطر ينطبع فعلاً هو اللي ينحسب ارتفاعه
             const groups={}; if(k!=='nopurch') list.forEach(r=>{ (groups[r.office]=groups[r.office]||[]).push(r); });
             const offOrder=Object.keys(groups).sort((a,b)=>a.localeCompare(b,'ar'));
@@ -18583,9 +18621,9 @@ window.onload=async()=>{
                         else if(c.k==='span') txt(r.span, x+c.w/2, cy, {size:3.1, dir:'ltr', max:c.w-1.5});
                         else if(c.k==='out'){
                             if(r.outOff>0){
-                                txt(r.out.toLocaleString(), x+c.w-2, cy, {size:4.2, dir:'ltr', align:'right'});
-                                txt(r.outOff.toLocaleString()+' باسم المكتب مسبقاً', x+2, cy, {size:3.2, color:'#b45309', align:'left', max:c.w-13});
-                            } else txt(r.out ? r.out.toLocaleString() : '—', x+c.w/2, cy, {size:4.2, dir:'ltr', color:r.out ? '#000000' : '#9ca3af'});
+                                txt(bonusOutText(r.out, r.got), x+c.w-2, cy, {size:3.8, align:'right', max:39});
+                                txt(r.outOff.toLocaleString()+' باسم المكتب مسبقاً', x+2, cy, {size:3.2, color:'#b45309', align:'left', max:c.w-43});
+                            } else txt(bonusOutText(r.out, r.got), x+c.w/2, cy, {size:4.2, max:c.w-2, color:(r.out || r.got) ? '#000000' : '#9ca3af'});
                         }
                     });
                 }
@@ -24162,6 +24200,18 @@ document.addEventListener('DOMContentLoaded', function(){
         if(Number.isInteger(paid) && Number.isInteger(b) && paid>=1){ const g=gcd(paid,b); return (paid/g)+'+'+(b/g); }
         return paid+'+'+b;
     };
+    function npBonusUnits(product, from, to){
+        if(!npOfficesFor(product)) return 0;
+        const keys=new Set((st.bIdx.get(bonusKey(product))||[]).map(r=>r.key));
+        let n=0;
+        keys.forEach(k=>(st.log.get(k)||[]).forEach(e=>{
+            if(!e.purchase || /^(ص|صيدلية)\s/.test(e.vendor)) return;
+            if((from && !(e.date>=from)) || (to && !(e.date<=to))) return;
+            n+=e.same||0;
+        }));
+        return n;
+    }
+    window.npBonusUnits=npBonusUnits;
     function npOfficesFor(product){
         if(!st.rows) return null;
         if(st.bIdxFor!==st.rows){
@@ -27566,6 +27616,7 @@ function tfxSimplePass(c, s){
                     <span class="text-[11px] font-bold text-gray-500">المواد (تدخل بالطباعة والملخص لو مؤشَّرة):</span>
                     <button onclick="window.bonusMaterialsCheckAll(true)" class="ios-btn text-xs px-2 py-1"><i class="fas fa-check-double ml-1"></i>تحديد الكل</button>
                     <button onclick="window.bonusMaterialsCheckAll('nonzero')" class="ios-btn text-xs px-2 py-1" title="يأشّر كل المواد عدا اللي «البونص الفعلي» مالها صفر"><i class="fas fa-check ml-1"></i>تحديد الكل عدا بونصها صفر</button>
+                    <button onclick="window.bonusMaterialsCheckAll('anybonus')" class="ios-btn text-xs px-2 py-1" title="بونصها الفعلي أكثر من صفر، أو مكتب (مو صيدلية) بونصه 1% أو أكثر بأسعار النت"><i class="fas fa-gift ml-1"></i>تحديد اللي بيها بونص (فعلي أو مكتب)</button>
                     <button onclick="window.bonusMaterialsCheckAll(false)" class="ios-btn text-xs px-2 py-1"><i class="fas fa-times ml-1"></i>إلغاء تحديد الكل</button>
                 </div>
                 <div class="flex items-center gap-1 flex-wrap mt-2 pt-2 border-t">
