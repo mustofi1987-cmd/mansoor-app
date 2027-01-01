@@ -3627,7 +3627,7 @@ function applyExcludeFilter(){
         if(!o.cv) return true;
         withCv++; if(covIsFake(o)) fk++;
         const pk=phKind(o);
-        if(pk==='P'||pk==='S'){ ph++; if(pk==='P') phP++; else phS++; if(pk==='P'?!p.phInclP:!p.phInclS){ phHid++; covHid.add(o.id); return false; } } // 📦 L ما ينخفي — علامة جرد بس
+        if(pk==='P'||pk==='S'){ ph++; if(pk==='P') phP++; else phS++; if(pk==='P'?!p.phInclP:!p.phInclS) phHid++; } // 🙈 «أخفيه» = عرض بس (phHiddenView): السطر يبقى بالطلبية والإرسال
         if(!covApply(o,p)){ hid++; covHid.add(o.id); return false; }
         if(o._covChanged) chg++;
         else if(o.cv.type!=='Normal' && !o.isCheck) lock++;
@@ -3681,8 +3681,10 @@ window.phOkExport=function(){
 };
 function phBalTxt(o){ const c=o.cv||{}; const f=v=>(typeof v==='number'&&isFinite(v))?String(Math.round(v*10)/10):'—'; return `${f(c.tot)} (🍎${f(c.app)} + 🏬${f(c.bal)})`; }
 const COV_POLICY_DEFAULT={covOn:false,covMaxAt:15,covMaxNo:15,tgtOn:false,tgtAt:60,tgtNo:45,tgtFake:false,keepShare:true,phInclP:true,phInclS:true};
-// 🪦 phIncl/phOnly (مصطفى 2026-12-20، REQ-phantom-stock-1220): مشكوك الرصيد الوهمي (CompareSheet R من Module7 X) — يضمّه/يخفيه من الطلبية. «المشكوك بس» فلتر عرض بالفيندور الشامل (globalFilters.phOnly) — مو هنا: هنا يغيّر الإرسال (Codex stage3 #1).
+// 🪦 phIncl/phOnly (مصطفى 2026-12-20، REQ-phantom-stock-1220): مشكوك الرصيد الوهمي (CompareSheet R من Module7 X) — يبين/ينخفي بالعرض بس (2026-12-31، phHiddenView)، الطلبية ما تتغير.
 // FAKE صار فلتر عرض (🚩 FAKE بجداول التبويبين، مثل «مكاتب أخرى») — مو جزء من السياسة اللي تغيّر الطلبية
+// 🙈 «أخفيه» عرض بس (2026-12-31): يخفي السطر من جدولي المكاتب والفيندور الشامل (وطباعته)، وما يشيله من appState.orders/الإرسال/المتابعة. 📦 L ما ينخفي.
+function phHiddenView(o,p){ const k=phKind(o); return k==='P' ? !p.phInclP : k==='S' ? !p.phInclS : false; }
 function covPolicy(){
     if(!appState.covPolicy){
         let p={}; try{ p=JSON.parse(localStorage.getItem('ph_covPolicy')||'{}')||{}; }catch(_){}
@@ -3734,9 +3736,9 @@ function covBadge(o){
     if(!o||!o.cv) return '';
     let h='';
     if(o._covChanged) h+=` <span class="cov-badge" style="background:#e0f2fe;color:#0369a1" title="رقم الإكسل الأصلي قبل فلتر الهدف">إكسل ${escapeHtml(String(o.xlQty))}</span>`;
-    { const pk=phKind(o); if(pk){ const B={P:['#f3e8ff','#6b21a8',o.cv.ph==='PHANTOM-CHECK'?'🪦 وهمي Check':'🪦 وهمي 6 أشهر+','ما انباعت 6 أشهر+ — الرصيد انحسب صفر'],S:['#fef3c7','#b45309','⚠️ مشكوك','المفروض خلصت حسب الصرف — الرصيد انحسب صفر'],L:['#e0f2fe','#0369a1','📦 ضايعة — جرد','رصيد 11+ ما انباع 6 أشهر+ — للجرد، الكمية ما تغيّرت']}[pk];
+    { const pk=phKind(o); if(pk){ const B={P:['#f3e8ff','#6b21a8',o.cv.ph==='PHANTOM-CHECK'?'🪦 وهمي بلا صرف':'🪦 وهمي 6 أشهر+','ما انباعت 6 أشهر+ — للتنبيه بس، الكمية من الأرقام الشهرية'],S:['#fef3c7','#b45309','⚠️ مشكوك','المفروض خلصت حسب الصرف — للتنبيه بس، الكمية من الأرقام الشهرية'],L:['#e0f2fe','#0369a1','📦 ضايعة — جرد','رصيد 11+ ما انباع 6 أشهر+ — للجرد، الكمية ما تغيّرت']}[pk];
         h+=` <span class="cov-badge" style="background:${B[0]};color:${B[1]}" title="${escapeHtml(B[3])} · الرصيد ${escapeHtml(phBalTxt(o))} · آخر بيع ${escapeHtml(o.cv.last||'أبد')} (Module7)">${B[2]}</span>`;
-        const ok=phOkHas(o); h+=` <button type="button" class="cov-badge" data-ph-ok="${escapeHtml(o.itemName||'')}" style="background:#dcfce7;color:#166534;border:0;cursor:pointer;opacity:${ok?1:.55}" title="انجردت وطلعت موجودة فعلاً؟ — ما تنعلّم 60 يوم من الماستر الجاي (صدّر القائمة من شريط التغطية)">${ok?'✔ موجودة':'موجودة؟'}</button>`; } }
+        const ok=phOkHas(o); h+=` <button type="button" class="cov-badge" data-ph-ok="${escapeHtml(o.itemName||'')}" style="background:#dcfce7;color:#166534;border:0;cursor:pointer;opacity:${ok?1:.55}" title="انجردت وطلعت موجودة فعلاً؟ — ما تنعلّم 60 يوم من الماستر الجاي، وما تنطلب إلها 20 تلقائي إذا صرفها صفر ورصيدها 1–4 (صدّر القائمة من شريط التغطية)">${ok?'✔ موجودة':'موجودة؟'}</button>`; } }
     if(covIsFake(o)) h+=` <span class="cov-badge" style="background:#fee2e2;color:#b91c1c" title="${escapeHtml(o.cv.type)} — رقمها مصحَّح بالإكسل، ومقفول إلا إذا مأشّر «الهدف يشمل الفيك»">FAKE</span>`;
     return h;
 }
@@ -4093,6 +4095,7 @@ function covRenderBars(){
     if(s.total && !s.withCv) status='<span style="color:#b45309">⚠️ الطلبيات الحالية انستوردت بلا بيانات التغطية، فالفلتر ما يأثر عليها — زامن (⚡) CompareSheet جديد من الماستر ماكرو</span>';
     else if(!s.withCv) status='<span class="text-gray-400">ماكو طلبيات</span>';
     else status=active?`<span style="color:#b91c1c">مخفي ${s.hid}</span> · <span style="color:#0369a1">تغيّرت ${s.chg}</span> · <span class="text-gray-500">مقفولة ${s.lock}</span>`:'<span class="text-gray-500">مطفي — أرقام الإكسل الأصلية</span>';
+    if(s.phHid) status+=` · <span style="color:#6b21a8">🙈 ${s.phHid} مخفية من العرض بس — باقية بالطلبية وتنرسل</span>`;
     // كل سطر = عنوان ملوّن + خانات @ / بلا @ بمربعات واضحة؛ السطر المفعّل يتلوّن (cov-row.on) حتى يبين شنو شغّال
     const nums=(a,b)=>`<span class="cov-pair"><b>@</b> ${num(a,52)}</span><span class="cov-pair"><b>بلا @</b> ${num(b,52)}</span><span class="cov-unit">يوم</span>`;
     const html=`<div class="cov-head">📐 التغطية والهدف <span>— الإرسال يمشي عليها · يغيّر الطلبية نفسها مو العرض بس</span></div>
@@ -4100,8 +4103,8 @@ function covRenderBars(){
         <div class="cov-row${p.tgtOn?' on':''}" style="--c:#0369a1"><label class="cov-lbl"><input type="checkbox" data-cov-chk="tgtOn" ${p.tgtOn?'checked':''}> 🎯 الهدف (كم يوم تغطّي الطلبية)</label>${nums('tgtAt','tgtNo')}
             <label class="cov-sub" title="مطفي: الفيك يبقى على رقم الإكسل. مأشّر: ينحسب بالهدف من المباع الفعلي (هدف 50 يوم = رقم الإكسل). الكميات المعدّلة يدوياً ما تتغير بالحالتين."><input type="checkbox" data-cov-chk="tgtFake" ${p.tgtFake?'checked':''}> يشمل الفيك <i>— من المباع الفعلي · المعدّلة يدوياً تبقى</i></label></div>
         <div class="cov-row on" style="--c:#6d28d9"><span class="cov-lbl">🤝 الحصة</span>${seg('keepShare',true,'تبقى دائماً')}${seg('keepShare',false,'تنفلتر')}</div>
-        <div class="cov-row on" style="--c:#6b21a8" title="وهمي (Module7): رصيد المنصور 1–10 وما انباعت 6 أشهر+ — الرصيد ينحسب صفر وتنطلب كاملة (أقل شي 20)؛ إذا ما إلها صرف أبد تطلع Check"><span class="cov-lbl">🪦 وهمي 6 أشهر+ (${s.phP||0})</span>${seg('phInclP',true,'ضمّه ويا الطلبية')}${seg('phInclP',false,'أخفيه')}<span style="width:8px"></span><button type="button" class="ios-btn text-xs px-2 py-1" onclick="phOkExport()" title="ملف Downloads\phantom_ok_*.csv — المواد اللي علّمتها «✔ موجودة» ما تنعلّم 60 يوم بالماستر الجاي">⬇️ قائمة «موجودة» (${Object.keys(phOkMap()).length})</button></div>
-        <div class="cov-row on" style="--c:#b45309" title="مشكوك (Module7): رصيد 1–10، ما انباعت 2–5 أشهر، والصرف الشهري × الأشهر ≥ الرصيد (المفروض خلصت) — نص الكمية لهدف 135، كاملة لهدف 60"><span class="cov-lbl">⚠️ مشكوك (${s.phS||0})</span>${seg('phInclS',true,'ضمّه ويا الطلبية')}${seg('phInclS',false,'أخفيه')}</div>
+        <div class="cov-row on" style="--c:#6b21a8" title="وهمي (Module7): رصيد المنصور 1–10 وما انباعت 6 أشهر+ — للتنبيه بس، ما يغيّر الكمية"><span class="cov-lbl">🪦 وهمي 6 أشهر+ (${s.phP||0})</span>${seg('phInclP',true,'بيّنه')}${seg('phInclP',false,'أخفيه من العرض')}<span style="width:8px"></span><button type="button" class="ios-btn text-xs px-2 py-1" onclick="phOkExport()" title="ملف Downloads\phantom_ok_*.csv — المواد اللي علّمتها «✔ موجودة» ما تنعلّم 60 يوم بالماستر الجاي">⬇️ قائمة «موجودة» (${Object.keys(phOkMap()).length})</button></div>
+        <div class="cov-row on" style="--c:#b45309" title="مشكوك (Module7): رصيد 1–10، ما انباعت 2–5 أشهر، والصرف الشهري × الأشهر ≥ الرصيد (المفروض خلصت) — للتنبيه بس، ما يغيّر الكمية"><span class="cov-lbl">⚠️ مشكوك (${s.phS||0})</span>${seg('phInclS',true,'بيّنه')}${seg('phInclS',false,'أخفيه من العرض')}</div>
         <div class="cov-foot"><span class="cov-status">${status}</span>
         <span class="cov-btns"><button type="button" class="cov-seg on" data-cov-apply="1" title="يطبّق الأرقام المكتوبة فوراً">✓ طبّق</button>
         <button type="button" class="cov-seg" data-cov-reset="1" style="color:#dc2626;border-color:rgba(220,38,38,0.4)" title="يطفي الفلاتر ويرجّع أرقام الإكسل (الكميات المعدّلة يدوياً تبقى)">↺ أرقام الإكسل</button></span></div>`;
@@ -5121,7 +5124,7 @@ function filterItems(items,filters){
 }
 
 function renderItemsTable(orders){
-    const filtered=filterItems(orders,appState.itemFilters);
+    const covP=covPolicy(), filtered=filterItems(orders,appState.itemFilters).filter(o=>!phHiddenView(o,covP)); // 🙈 عرض بس — الإرسال يقرا filterItems مباشرة
     const tbody=document.getElementById('itemsTableBody');
     tbody.innerHTML=filtered.map((item,i)=>{
         let cls='';
@@ -5475,6 +5478,7 @@ function globalFilteredItems(){
     if(gvMonOn()) all=all.filter(o=>!sendMonHit(sendMonthly(o), f.monOp, f.monVal));
     if(f.covMax!=null) all=all.filter(o=>!o.cv || !(o.cv.cov>f.covMax));
     if(f.phView) all=all.filter(o=>{ const k=phKind(o); return f.phView==='A' ? !!k : k===f.phView; }); // 🪦⚠️📦 عرض بس (2026-12-20)
+    else { const p=covPolicy(); all=all.filter(o=>!phHiddenView(o,p)); } // 🙈 «أخفيه» عرض بس؛ اللي يختار الصنف بالاسم يشوفه
     // 🔍 مواد المراجعة: كل صفوف المادة اللي بيها صف موقوف بوضع الإرسال — المادة تنحسب على الطلبية كلها (مو المفلتر) حتى يطلع أخوها المرسَل وياها
     if(f.net==='review'){
         const held=new Set(appState.orders.filter(o=>!sendHeldAt(o) && sendHeldOv(o)).map(o=>o.itemName));
@@ -5616,6 +5620,7 @@ window.gvExportPDF=gvExportPDF;
 // ملخص الفلاتر الفعّالة برأس صفحة الطباعة (مشترك بين طباعات الفيندور الشامل)
 function gvPdfNote(head){
     const f=appState.globalFilters, p=covPolicy(), tags=[];
+    if(!f.phView && (!p.phInclP || !p.phInclS)) tags.push('مخفي من العرض: '+[!p.phInclP&&'وهمي',!p.phInclS&&'مشكوك'].filter(Boolean).join(' + '));
     if(f.vendor) tags.push('فيندور: '+f.vendor);
     if(f.item) tags.push('مادة: '+f.item);
     if(f.reqCompare) tags.push(f.reqCompare==='check'?'Check':`الكمية ${f.reqCompare} ${f.reqValue??''}`);
@@ -12261,7 +12266,7 @@ document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState=
 // 'panelLast' = it started writing. A page that gets the lock and finds an unfinished journal knows the writer is gone
 // (closed/reloaded), so it repeats the same request itself, PANEL_SYNC_TRIES at most. «offices» rebuilds orders: never repeated.
 const PANEL_SYNC_TRIES=3;
-const PANEL_TABS_OK=['offices','audit','allocated','expiry','delivery','movement','scarcity','netPrice','quota','vstock'];
+const PANEL_TABS_OK=['offices','audit','allocated','expiry','delivery','movement','scarcity','netPrice','quota','vstock','mercatoTuffah','mercatoMansoor'];
 // 'L1-' tells the panel this page takes the page lock; ids without it = old code still open, so no proof is accepted
 const PANEL_CID=(navigator.locks ? 'L1-' : '')+(window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random()).slice(0,36);
 function panelBridgeShow(msg, color){
@@ -19672,7 +19677,7 @@ window.onload=async()=>{
         // Opted-in office invoices are in rows, so the legacy summary-only list stays empty.
         (preTakenRowsForOffice||[]).forEach(r=>{ byProduct[r.product]=(byProduct[r.product]||0)+r.bonus; });
         pdf.addPage();
-        await bonusDrawSummaryPage(pdf, {S,PAGE_W,PAGE_H,MARGIN,officeName,byProduct});
+        await bonusDrawSummaryPage(pdf, {S,PAGE_W,PAGE_H,MARGIN,officeName,titleText,byProduct});
 
         return isFirstPageOverall;
     }
@@ -19761,57 +19766,63 @@ window.onload=async()=>{
 
     async function bonusDrawSummaryPage(pdf, cfg){
         const FONT='Tajawal, Arial, sans-serif';
-        const {S,PAGE_W,PAGE_H,MARGIN,officeName,byProduct}=cfg;
-        const canvas=document.createElement('canvas');
-        canvas.width=PAGE_W*S; canvas.height=PAGE_H*S;
-        const ctx=canvas.getContext('2d');
-        ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,canvas.width,canvas.height);
-        ctx.textBaseline='middle';
-        const contentW=PAGE_W-2*MARGIN;
-        let y=MARGIN;
-
-        ctx.fillStyle='#002060'; ctx.fillRect(MARGIN*S,y*S,contentW*S,14*S);
-        ctx.fillStyle='#ffffff'; ctx.font='bold '+(6.5*S)+'px '+FONT; ctx.textAlign='center';
-        ctx.fillText('SUMMARY  '+officeName, PAGE_W*S/2, (y+7)*S);
-        y+=18;
-        const tableTop=y;
-        const ROW_H=8, BONUS_COL_W=32, SEQ_COL_W=12;   // SEQ = عمود التسلسل (يسار، قبل اسم المادة)
-
+        const {S,PAGE_W,PAGE_H,MARGIN,officeName,titleText,byProduct}=cfg;
         const entries=Object.entries(byProduct);
-        entries.forEach(([product,bonus],idx)=>{
-            if(idx%2===1){ ctx.fillStyle='#F2F2F2'; ctx.fillRect(MARGIN*S,y*S,contentW*S,ROW_H*S); }
-            ctx.fillStyle='#000000';
-            // التسلسل
-            ctx.font='bold '+(4.4*S)+'px '+FONT; ctx.textAlign='center';
-            ctx.fillText(String(idx+1),(MARGIN+SEQ_COL_W/2)*S,(y+ROW_H/2)*S);
-            // اسم المادة
-            ctx.font='bold '+(4.4*S)+'px '+FONT; ctx.textAlign='left';
-            ctx.fillText(product,(MARGIN+SEQ_COL_W+2)*S,(y+ROW_H/2)*S);
-            ctx.font='bold '+(4.8*S)+'px '+FONT; ctx.textAlign='center';
-            ctx.fillText(String(Math.round(bonus)),(MARGIN+contentW-BONUS_COL_W/2)*S,(y+ROW_H/2)*S);
-            y+=ROW_H;
-        });
-        const tableBottom=y;
+        const PER_PAGE=Math.floor((PAGE_H-MARGIN-(MARGIN+18))/8);   // اللي يكفي فوق الهامش السفلي — الباقي بصفحة جديدة
+        for(let start=0; start===0 || start<entries.length; start+=PER_PAGE){
+            if(start) pdf.addPage();
+            const canvas=document.createElement('canvas');
+            canvas.width=PAGE_W*S; canvas.height=PAGE_H*S;
+            const ctx=canvas.getContext('2d');
+            ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+            ctx.textBaseline='middle';
+            const contentW=PAGE_W-2*MARGIN;
+            let y=MARGIN;
 
-        ctx.strokeStyle='#999999'; ctx.lineWidth=0.35*S;
-        ctx.strokeRect(MARGIN*S, tableTop*S, contentW*S, (tableBottom-tableTop)*S);
-        ctx.beginPath();
-        ctx.moveTo((MARGIN+contentW-BONUS_COL_W)*S, tableTop*S);
-        ctx.lineTo((MARGIN+contentW-BONUS_COL_W)*S, tableBottom*S);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo((MARGIN+SEQ_COL_W)*S, tableTop*S);
-        ctx.lineTo((MARGIN+SEQ_COL_W)*S, tableBottom*S);
-        ctx.stroke();
-        ctx.strokeStyle='#C8C8C8'; ctx.lineWidth=0.2*S;
-        let hy=tableTop;
-        entries.forEach(()=>{
-            hy+=ROW_H;
-            ctx.beginPath(); ctx.moveTo(MARGIN*S,hy*S); ctx.lineTo((MARGIN+contentW)*S,hy*S); ctx.stroke();
-        });
+            ctx.fillStyle='#002060'; ctx.fillRect(MARGIN*S,y*S,contentW*S,14*S);
+            ctx.fillStyle='#ffffff'; ctx.font='bold '+(6.5*S)+'px '+FONT; ctx.textAlign='center';
+            ctx.fillText('SUMMARY  '+officeName, PAGE_W*S/2, (y+5)*S);
+            ctx.font='bold '+(4.2*S)+'px '+FONT;
+            ctx.fillText(titleText||'', PAGE_W*S/2, (y+11)*S);
+            y+=18;
+            const tableTop=y;
+            const ROW_H=8, BONUS_COL_W=32, SEQ_COL_W=12;   // SEQ = عمود التسلسل (يسار، قبل اسم المادة)
 
-        const imgData=canvas.toDataURL('image/jpeg',0.92);
-        pdf.addImage(imgData,'JPEG',0,0,PAGE_W,PAGE_H);
+            entries.slice(start,start+PER_PAGE).forEach(([product,bonus],idx)=>{
+                if(idx%2===1){ ctx.fillStyle='#F2F2F2'; ctx.fillRect(MARGIN*S,y*S,contentW*S,ROW_H*S); }
+                ctx.fillStyle='#000000';
+                // التسلسل
+                ctx.font='bold '+(4.4*S)+'px '+FONT; ctx.textAlign='center';
+                ctx.fillText(String(start+idx+1),(MARGIN+SEQ_COL_W/2)*S,(y+ROW_H/2)*S);
+                // اسم المادة
+                ctx.font='bold '+(4.4*S)+'px '+FONT; ctx.textAlign='left';
+                ctx.fillText(product,(MARGIN+SEQ_COL_W+2)*S,(y+ROW_H/2)*S);
+                ctx.font='bold '+(4.8*S)+'px '+FONT; ctx.textAlign='center';
+                ctx.fillText(String(Math.round(bonus)),(MARGIN+contentW-BONUS_COL_W/2)*S,(y+ROW_H/2)*S);
+                y+=ROW_H;
+            });
+            const tableBottom=y;
+
+            ctx.strokeStyle='#999999'; ctx.lineWidth=0.35*S;
+            ctx.strokeRect(MARGIN*S, tableTop*S, contentW*S, (tableBottom-tableTop)*S);
+            ctx.beginPath();
+            ctx.moveTo((MARGIN+contentW-BONUS_COL_W)*S, tableTop*S);
+            ctx.lineTo((MARGIN+contentW-BONUS_COL_W)*S, tableBottom*S);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo((MARGIN+SEQ_COL_W)*S, tableTop*S);
+            ctx.lineTo((MARGIN+SEQ_COL_W)*S, tableBottom*S);
+            ctx.stroke();
+            ctx.strokeStyle='#C8C8C8'; ctx.lineWidth=0.2*S;
+            let hy=tableTop;
+            entries.slice(start,start+PER_PAGE).forEach(()=>{
+                hy+=ROW_H;
+                ctx.beginPath(); ctx.moveTo(MARGIN*S,hy*S); ctx.lineTo((MARGIN+contentW)*S,hy*S); ctx.stroke();
+            });
+
+            const imgData=canvas.toDataURL('image/jpeg',0.92);
+            pdf.addImage(imgData,'JPEG',0,0,PAGE_W,PAGE_H);
+        }
     }
 
     function syncLogClear(){ const el=document.getElementById('syncExcelLog'); if(el){ el.textContent=''; el.classList.add('hidden'); } }
@@ -24786,6 +24797,21 @@ document.addEventListener('DOMContentLoaded', function(){
 // ===== 🚨 البدائل والشحّة (2026-12-26) — plan: _docs/PLAN-2026-12-26-scarcity.md
 // Read-only tab: groups drugs by scientific name + form + strength and counts companies whose stock covers 15+ days.
 // Sources: Sheet3 (movement/balances) joined by External ID to the product-info file (tools/odoo_pull.py info), + AllocatedItems.
+// The ⚠️ chips of E.gap(): a click opens the items and their balances
+function scGapHtml(g){
+    if(!g.none.length && !g.alike.length) return '';
+    const SHOW=5, esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), n=v=>Number(v).toLocaleString('en-US',{maximumFractionDigits:1});
+    const chip=(q,t,bg,c)=>`<button type="button" data-sc-gap aria-expanded="false" style="margin:2px 4px;padding:2px 8px;border-radius:999px;background:${bg};color:${c};border:1px solid ${c};font-weight:800;font-size:12px;white-space:nowrap;cursor:pointer">⚠️ ${n(q)} ${t}</button>`;
+    const part=(t,a,q,str)=>{
+        if(!a.length) return '';
+        const row=x=>`<div style="display:flex;gap:10px;justify-content:space-between"><span dir="ltr">${esc(x.name)}${str ? ` <b>[${esc(x.str)}]</b>` : ''}</span><b>${n(x.q)}</b></div>`;
+        return `<div style="font-weight:800;margin-top:4px">${t} — ${a.length} مواد، ${n(q)} قطعة</div>`+a.slice(0,SHOW).map(row).join('')
+            +(a.length>SHOW ? `<details><summary style="cursor:pointer;color:#6b7280">و${a.length-SHOW} غيرها</summary>${a.slice(SHOW).map(row).join('')}</details>` : '');
+    };
+    return `<span class="sc-gap">${g.none.length ? chip(g.noneQ,'بلا تركيز','#fef3c7','#92400e') : ''}${g.alike.length ? chip(g.alikeQ,'مكتوب بشكل ثاني','#ede9fe','#6d28d9') : ''}</span>`
+        +`<div class="sc-gpop" hidden style="text-align:right;background:#fffbeb;color:#1f2937;border:1px solid #f59e0b;border-radius:10px;padding:8px 12px;margin-top:6px;font-size:12px;font-weight:400;contain:inline-size;max-width:520px;overflow-wrap:anywhere">`
+        +part('تركيزها ناقص',g.none,g.noneQ,false)+part('مكتوب بشكل ثاني، غالباً نفس الشي',g.alike,g.alikeQ,true)+'<div style="color:#6b7280;margin-top:4px">عرض بس، ما داخلة بحساب الإنذار ولا بالطلب</div></div>';
+}
 (function(){
     // Pure rules, no DOM and no storage — tests/scarcity.test.js runs this function as is.
     function scEngine(){
@@ -25312,18 +25338,47 @@ document.addEventListener('DOMContentLoaded', function(){
         }
         // «مرشح ينقطع» (Mustafa 2026-12-27): the drugs of that list he still holds 15 days or more of. The first list stays as it is.
         const CAND_DAYS=15, cand=g=>!!g.cut && g.cut.days>=CAND_DAYS;
-        // «🛒 اطلب هسه» (Mustafa 2026-12-30): a drug once, at its highest step: 1 strong alarm on one of its items · 2 «راح تشح» under CAND_DAYS · 3 «مرشح ينقطع».
-        // Steps 2 and 3 are the cut list (groups); a one-company drug comes in by the alarm only. Outside that list the card gets the same shape (al).
-        const NOW_MIN=30;
-        function orderNow(groups, solo, strong){
-            const ids=new Set(strong||[]), listed=new Set(groups);
+        // «🚨 قائمة الشحّة» (Mustafa 2026-12-30): a card (drug + strength, as the tab already joins them), counted over the companies
+        // that have an office after the exclusions. Days = their stock ÷ their movement. Under SHORT_DAYS = a sign, under SHORT_RED =
+        // treated as cut off. Under SHORT_MIN a month is not listed. Those still holding stock come first, the zeroed ones after them. A strong alarm is only a mark here, it never moves a row. Display only.
+        const SHORT_DAYS=21, SHORT_RED=15, SHORT_MIN=30;
+        function shortList(groups, solo, strong){
+            const ids=new Set(strong||[]);
             return groups.concat(solo).flatMap(g=>{
-                const hit=g.cos.flatMap(c=>(c.items||[]).filter(p=>ids.has(p.id)).map(p=>({c,p}))).sort((a,b)=>b.p.d-a.p.d), cut=listed.has(g) && g.cut;
-                if(!hit.length && !cut) return [];
-                const tier=hit.length ? 1 : cut.days<CAND_DAYS ? 2 : 3, base=cut || {lv:'y', days:g.days, q:g.q, idle:0, miss:0, al:true};
-                const why=tier===1 ? '🔴 إنذار قوي: '+hit.map(x=>x.p.name).join(' · ') : tier===2 ? `⏱️ رصيدها أقل من ${CAND_DAYS} يوم` : '⏳ مرشح ينقطع';
-                return [{...g, tier, why, cut:{...base, sug:hit.length ? hit.slice(0,2) : base.sug}}];
-            }).sort((a,b)=>a.tier-b.tier || a.cut.days-b.cut.days);
+                if(g.unk) return [];
+                const cos=g.cos.filter(c=>(c.items||[]).some(p=>p.ven && p.ven.length)), d=sum(cos.map(c=>c.d));
+                if(!(r6(d*30)>=SHORT_MIN)) return [];
+                const q=sum(cos.map(c=>c.q)), days=r6(q/d);
+                if(!(days<SHORT_DAYS)) return [];
+                const zero=cos.filter(c=>!(c.q>0));
+                return [{...g, short:{lv:days<SHORT_RED ? 'r' : 'y', days, q, d, n:cos.length, zero:zero.length, zeroPct:sum(zero.map(c=>c.d))/d*100,
+                    strong:g.cos.some(c=>(c.items||[]).some(p=>ids.has(p.id)))}}];
+            }).sort((a,b)=>shortGone(a)-shortGone(b) || a.short.days-b.short.days || b.short.d-a.short.d);
+        }
+        const shortGone=g=>!(g.short.q>0);
+        const shortPart=(list,gone)=>(gone ? '⛔ المصفّرة' : '📉 دينزل وبعده بيه رصيد')+' ('+list.filter(g=>shortGone(g)===gone).length.toLocaleString('en-US')+')';
+        function shortText(s){
+            const n=v=>Number(v).toLocaleString('en-US',{maximumFractionDigits:Math.abs(v)<10 ? 1 : 0});
+            const pct=s.zeroPct>0 && s.zeroPct<1 ? 'أقل من 1' : Math.round(s.zeroPct);
+            return `${s.lv==='r' ? '🔴' : '🟡'} باقي ${s.days>0 && s.days<1 ? 'أقل من يوم' : Math.floor(Math.max(0,s.days))+' يوم'} | الصرف ${n(s.d*30)} بالشهر | الرصيد ${n(s.q)}`
+                +` | مصفّر ${s.zero} من ${s.n} ${s.n>=3 && s.n<=10 ? 'شركات' : 'شركة'}${s.zero ? `، وجانت تغطي ${pct}% من الصرف` : ''}`;
+        }
+        // ⚠️ (Mustafa 2026-12-30) stock of the same drug and form family that a row does not count: strength missing, or the same one
+        // written another way (within 2%, also ×1000 between mg figures). Another strength is another drug. Display only.
+        function gap(mine, pool){
+            const fam=p=>{ const sk=sciKey(p.sci), f=famOf(p.type,sk); return sk+'|'+(f<0 ? p.type : 'family:'+f); };
+            const ids=new Set(mine.map(p=>p.id)), own=new Map(), out={none:[], alike:[]};
+            mine.forEach(p=>{ if(!p.str) return; const k=fam(p); if(!own.has(k)) own.set(k,[]); own.get(k).push(p.str); });
+            const near=(a,b)=>Math.abs(a-b)<=0.02*Math.max(a,b);
+            const alike=(a,b)=>a.u===b.u && a.v.length===b.v.length && (a.u.startsWith('mg') ? [1,1000,0.001] : [1]).some(k=>a.v.every((x,i)=>near(x,b.v[i]*k)));
+            if(own.size) pool.forEach(p=>{
+                if(ids.has(p.id) || !(p.q>0)) return;
+                const strs=own.get(fam(p)); if(!strs) return;
+                const kind=!p.str ? 'none' : strs.some(s=>sKey(s)===sKey(p.str)) || !strs.some(s=>alike(s,p.str)) ? '' : 'alike';
+                if(kind) out[kind].push({id:p.id, name:p.name, q:p.q, str:fmt(p.str)});
+            });
+            ['none','alike'].forEach(k=>{ out[k].sort((a,b)=>b.q-a.q); out[k+'Q']=sum(out[k].map(x=>x.q)); });
+            return out;
         }
         // «التعويض» (Mustafa 2026-12-27): bought in the last REP_DAYS ÷ (the drug's movement × REP_DAYS), bonus included. The purchase log has names only:
         // the marks (@@ =) and the spaces differ between the two sheets, so they are not part of the key. log = [name, ISO day, qty]; upTo = day of the movement.
@@ -25570,9 +25625,11 @@ document.addEventListener('DOMContentLoaded', function(){
                 g.cos.forEach(c=>c.items.forEach(p=>carded.add(p.id))); (g.dead||[]).forEach(p=>carded.add(p.id));
                 if(!found(a,g)) return;
                 const name=g.mid ? g.name : (g.sci+' '+g.str+' '+g.form).replace(/\s+/g,' ').trim();
-                const here=solo ? lv==='solo' : lv==='all' || lv===g.level || (lv==='cut' || lv==='now') && !!g.cut || lv==='cand' && E.cand(g);
+                const here=lv==='now' ? shortList([g],[]).length>0 : solo ? lv==='solo' : lv==='all' || lv===g.level || lv==='cut' && !!g.cut || lv==='cand' && cand(g);
                 if(here) add(name, 'موجودة بهاي القائمة، بس الفلاتر أو «الصرف من» خافيتها');
                 else if(solo) add(name, 'إلها شركة وحدة أصلاً، فهي بقائمة «ما إلها بديل أصلاً»', 'solo');
+                else if(lv==='now' && g.unk) add(name, 'تركيزها ما مكتوب، فما تنحسب بـ«قائمة الشحّة» (✏️ إدخال التركيز)، موجودة بـ«الكل»', 'all');
+                else if(lv==='now') add(name, 'ما من «قائمة الشحّة» (يكفي '+SHORT_DAYS+' يوم أو أكثر، أو صرف الشركات اللي إلها مكتب أقل من '+SHORT_MIN+' بالشهر)، موجودة بـ«الكل»', 'all');
                 else if(lv==='cut') add(name, 'ما من الأدوية اللي «راح تشح»، موجودة بـ«الكل»', 'all');
                 else if(lv==='cand') add(name, 'ما من «المرشحة تنقطع»، موجودة بـ«الكل»', 'all');
                 else add(name, 'موجودة بقائمة «'+LISTS[g.level]+'»', g.level);
@@ -25585,7 +25642,7 @@ document.addEventListener('DOMContentLoaded', function(){
             (R.left||[]).forEach(p=>{ if(hit(a,(p.name+' '+p.co).toLowerCase())) add(p.name, p.why); });
             return [...out.values()];
         }
-        return {ingredients, isFormula, formulaLabel, compoundRecord, compoundText, displayKey, displayValid, displayClash, displayStrengthForItem, annual, annualRate, orderNow, NOW_MIN, vocab, alts, hit, found, shows, named, why, fill, others, ownCo, RULE, MIN_DAYS, TREND_DAYS, ALERT_MAX, strength, manual, manText, ordKey, applyMan, doubts, suggest, place, split, pickKey, itemHit, chkOf, chkClash, cut, CUT_RED, CUT_DAYS, cand, CAND_DAYS, buys, bought, rep, lastBuys, lastBuy, gone, goneList, strayOf, zero, ZERO_MAX, repOrd, REP_DAYS, bare, fmt, infoMap, build, general, allocMap, findId, snapPlan, trend, mergeList, mergeClash, memKey, combine, snapGroups};
+        return {gap, ingredients, isFormula, formulaLabel, compoundRecord, compoundText, displayKey, displayValid, displayClash, displayStrengthForItem, annual, annualRate, shortList, shortText, shortGone, shortPart, SHORT_DAYS, SHORT_RED, SHORT_MIN, vocab, alts, hit, found, shows, named, why, fill, others, ownCo, RULE, MIN_DAYS, TREND_DAYS, ALERT_MAX, strength, manual, manText, ordKey, applyMan, doubts, suggest, place, split, pickKey, itemHit, chkOf, chkClash, cut, CUT_RED, CUT_DAYS, cand, CAND_DAYS, buys, bought, rep, lastBuys, lastBuy, gone, goneList, strayOf, zero, ZERO_MAX, repOrd, REP_DAYS, bare, fmt, infoMap, build, general, allocMap, findId, snapPlan, trend, mergeList, mergeClash, memKey, combine, snapGroups};
     }
     const E=scEngine();
     const SC_KEY='pi_ProductInfo', PAGE=150, SNAP_DAYS=60;
@@ -25596,15 +25653,15 @@ document.addEventListener('DOMContentLoaded', function(){
     const LVC=Object.fromEntries(LV.map(l=>[l[0],l[2]]));
     const ST={ok:['متوفرة','#15803d'], low:['أقل من '+E.MIN_DAYS+' يوم','#c2410c'], out:['خلصانة','#b91c1c'], dead:['رصيد بلا صرف','#6b7280']};
     const REC={keep:'تبقى الحصة', open:'تنفتح الحصة', '':'—'};
-    const st={data:null, err:'', job:null, jobKey:'', cat:'d', glv:'all', lv:'all', kind:'miss', open:new Set(), page:1, q:'', min:0, minSet:false, monOp:'ge', max:'', shMin:'', shMax:'', pick:{}, opts:{}, fopen:'', fq:'', hideNoVen:false, hideZero:true, sug:false, dirty:false, done:new Map(), draft:new Map(), pdf:false, mg:null};
+    const st={data:null, err:'', job:null, jobKey:'', cat:'d', glv:'all', lv:'now', kind:'miss', open:new Set(), page:1, q:'', min:0, minSet:false, monOp:'ge', max:'', shMin:'', shMax:'', pick:{}, opts:{}, fopen:'', fq:'', hideNoVen:false, hideZero:true, sug:false, dirty:false, done:new Map(), draft:new Map(), pdf:false, mg:null};
     // Filters with tick boxes: several values in one filter, several filters together. 'cut' belongs to the «✂️ راح تشح» list only.
     const CUT={r:['🔴 اقطعها هسه','#b91c1c','#fee2e2'], y:['🟡 راح تشح','#a16207','#fef9c3'], m:['❔ املأ التركيز أول','#6d28d9','#ede9fe']}, CUT_MIN=300, GEN_MIN=30;   // general items move far less than drugs
     const FILT=[['cut','درجة الشحّة'],['ven','المكتب'],['co','الشركة'],['form','الشكل'],['dose','الجرعة'],['state','حالة الشركة'],['chk','الفحص'],['bonus','البونص'],['alloc','الحصة'],['org','المنشأ']];
     const NONE={ven:'بلا مكتب', co:'بلا شركة', org:'المنشأ ما مكتوب', dose:'الجرعة ما مكتوبة'};
     const FIXED={cut:Object.entries(CUT).map(([k,v])=>[k,v[0]]), state:Object.entries(ST).map(([k,v])=>[k,v[0]]), chk:[['y','مفحوص @'],['n','غير مفحوص']], bonus:[['y','🎁 بيها بونص'],['n','بلا بونص']], alloc:[['y','🔒 محصصة'],['n','مو محصصة']]};
     FILT.forEach(([k])=>{ st.pick[k]=new Set(); st.opts[k]=FIXED[k]||[]; });
-    const isGen=()=>st.cat==='g', lvNow=()=>isGen() ? st.glv : st.lv, minDef=()=>isGen() ? GEN_MIN : st.lv==='now' ? E.NOW_MIN : CUT_MIN;
-    const cutLv=()=>['cut','cand','now'].includes(lvNow());   // the two shortage lists share columns, filters and PDF
+    const isGen=()=>st.cat==='g', lvNow=()=>isGen() ? st.glv : st.lv, minDef=()=>isGen() ? GEN_MIN : CUT_MIN;
+    const cutLv=()=>['cut','cand'].includes(lvNow());   // the two shortage lists share columns, filters and PDF
     const filts=()=>FILT.filter(([k])=>k==='cut' ? cutLv() : k!=='dose' || !isGen()), picked=k=>[...st.pick[k]].map(v=>(st.opts[k].find(o=>o[0]===v)||[v,v])[1]);
     const KIND=[['miss','كل الناقصة'],['unk','مشكوك — غيره بنفس الاسم العلمي مكتوب'],['vol','mg/ml بلا حجم'],['none','ولا مادة بالمجموعة بيها تركيز'],['may','مشكوك — انحسب على التركيز الوحيد المعروف'],['one','اندرج تلقائي (إله تركيز واحد معروف)'],['inf','مستنتج من رقم بلا وحدة'],['man','✏️ المدخلة باليد']];
     const $=id=>document.getElementById(id);
@@ -26017,7 +26074,7 @@ document.addEventListener('DOMContentLoaded', function(){
         $('scCov').textContent=`انحسبت ${fN(c.used)} من ${fN(c.drugs)} دواء · بلا اسم علمي أو تايب ${fN(c.noSci)} · اسم علمي عام ${fN(c.vague)} · تركيزها ما مكتوب ${fN(c.missing)}`
             +(c.dupId ? ` · ID مكرر ${fN(c.dupId)}` : '')+` · إلها شركة وحدة أصلاً، فما تنعرض ${fN(d.view.single)} · المواد العامة (${fN(d.gens.filter(p=>p.state).length)}) بفلترها، برّا هذا الحساب`;
         scDraw();
-        if(typeof window!=='undefined' && window.swRender) window.swRender(d);   // the watch box draws itself; it reads the result and changes nothing in it
+        if(typeof window!=='undefined' && window.swRender) window.swRender(d, E.gap);   // the watch box draws itself; it reads the result and changes nothing in it
     }
     const vis=i=>!st.hideNoVen || !!(i.ven && i.ven.length), visCos=g=>g.cos.filter(c=>c.items.some(vis));
     const badge=g=>`<span style="background:${LVC[g.level]};color:#fff;border-radius:8px;padding:2px 9px;font-weight:800;white-space:nowrap">متوفرة ${g.ok}</span>`+(s=>[[s.low,'low','قليلة'],[s.out,'out','خلصانة'],[s.dead,'dead','بلا صرف']].filter(x=>x[0]).map(x=>` <span class="sc-c" style="color:${ST[x[1]][1]}" title="${x[1]==='low' ? 'عدها رصيد بس يكفي أقل من '+E.MIN_DAYS+' يوم' : x[1]==='out' ? 'ماكو رصيد وعليها صرف' : 'عدها رصيد بلا صرف — ما تنحسب ويه المتوفرة'}">${x[2]} ${x[0]}</span>`).join(''))(E.split(g));
@@ -26096,12 +26153,12 @@ document.addEventListener('DOMContentLoaded', function(){
         // the filters look at the item suggested for ordering, not at the drug's other items
         const isCut=cutLv(), cutMonthly=scMonthly(CUT_MIN), cuts=d.view.groups.filter(g=>g.cut && !(st.hideZero && E.zero(g)) && cutMonthly.test(g.d*30) && say(g) && (!(on || st.hideNoVen) || sugOf(g).length) && (!isCut || !st.pick.cut.size || st.pick.cut.has(g.cut.lv)))
             .sort((a,b)=>'rym'.indexOf(a.cut.lv)-'rym'.indexOf(b.cut.lv) || a.cut.days-b.cut.days), cands=cuts.filter(E.cand).sort(E.repOrd);
-        const strong=d.alarm ? d.alarm.strong.map(x=>x.id) : [], nowList=E.orderNow(d.view.groups, d.view.solo, strong).filter(g=>!(st.hideZero && E.zero(g)) && scMonthly(E.NOW_MIN).test(g.d*30) && say(g)
-            && (!(on || st.hideNoVen) || sugOf(g).length) && (st.lv!=='now' || !st.pick.cut.size || st.pick.cut.has(g.cut.al ? '' : g.cut.lv)));
-        if(!st.minSet && document.activeElement!==$('scMin')) $('scMin').value=isCut ? (st.lv==='now' ? E.NOW_MIN : CUT_MIN) : 0;   // never refilled under the typing hand
+        const strong=d.alarm ? d.alarm.strong.map(x=>x.id) : [], nowList=E.shortList(d.view.groups, d.view.solo, strong)
+            .filter(g=>monthly.test(g.short.d*30) && say(g) && fits(g));
+        if(!st.minSet && document.activeElement!==$('scMin')) $('scMin').value=isCut ? CUT_MIN : 0;   // never refilled under the typing hand
         $('scZeroBox').style.display=isCut ? '' : 'none';
         drawFilters();
-        $('scLevels').innerHTML=lvBtn('now',st.lv==='now',`🛒 اطلب هسه (${fN(nowList.length)})`,`الإنذار القوي أول، بعده أقل من ${E.CAND_DAYS} يوم، وبعده المرشح ينقطع — صرف الدواء ${E.NOW_MIN} بالشهر وفوق`,'#c2410c','#ffedd5')
+        $('scLevels').innerHTML=lvBtn('now',st.lv==='now',`🚨 قائمة الشحّة (${fN(nowList.length)})`,`صرفها ${E.SHORT_MIN} بالشهر وفوق ورصيد الشركات اللي إلها مكتب يكفي أقل من ${E.SHORT_DAYS} يوم — اللي بعده بيه رصيد أول، والمصفّرة وحدها`,'#b91c1c','#fee2e2')
             +`<button type="button" class="ios-btn text-sm px-4 py-2 font-black" data-sc-lv="cut" aria-pressed="${st.lv==='cut'}" title="الأدوية اللي رصيدها كله سوا قليل، والمادة والمكتب اللي تقطع منه" style="${st.lv==='cut' ? 'background:#b91c1c;color:#fff' : 'background:#fee2e2;color:#b91c1c;border:2px solid #b91c1c'}">✂️ راح تشح، تحتاج قطع (${fN(cuts.length)})</button>`
             +`<button type="button" class="ios-btn text-sm px-4 py-2 font-black" data-sc-lv="cand" aria-pressed="${st.lv==='cand'}" title="من قائمة «راح تشح»: اللي رصيده كله سوا يكفي ${E.CAND_DAYS} يوم أو أكثر" style="${st.lv==='cand' ? 'background:#a16207;color:#fff' : 'background:#fef9c3;color:#a16207;border:2px solid #a16207'}">⏳ مرشح ينقطع (${fN(cands.length)})</button>`
             +lvBtn('gone',st.lv==='gone',`🚫 مقطوعة (${fN(gone.length)})`,'كل شركات الدواء Check: رصيدها 0 وبلا صرف 135 يوم، وبيها مكتب','#334155','#f1f5f9')
@@ -26126,12 +26183,14 @@ document.addEventListener('DOMContentLoaded', function(){
             : isGone ? esc(' دواء كل مواده Check وبيها مكتب · الأحدث شراءً أول · المكتب يعني نشتريها منه، مو تأكيد إنها مطلوبة هسه'+(d.vendors ? '' : ' · أسماء المكاتب ما محمّلة'))
             : esc(d.prev ? ' · «التغيّر» من يوم '+d.prev.day : ' · «التغيّر» يبدي من ثاني يوم بيانات'));
         if(st.lv==='now'){
-            const inCards=new Set(d.view.groups.concat(d.view.solo).flatMap(g=>g.cos.flatMap(c=>c.items.map(p=>p.id)))), out=strong.filter(id=>!inCards.has(id)).length;
-            $('scCount').innerHTML=esc(`معروض ${fN(shown.length)} من ${fN(v.length)} دواء · 🔴 إنذار قوي ${fN(v.filter(g=>g.tier===1).length)} · ⏱️ أقل من ${E.CAND_DAYS} يوم ${fN(v.filter(g=>g.tier===2).length)} · ⏳ مرشح ${fN(v.filter(g=>g.tier===3).length)} · ${scMonthly(E.NOW_MIN).text}`
-                +(out ? ` · ${fN(out)} مادة بإنذار قوي ما داخلة بهالقائمة (عامة أو بلا دواء) — بصندوق «الإنذار»` : ''))+(d.alarm ? '' : ' · <b style="color:#b91c1c">الإنذار ينتظر سحبة «🚨 البدائل والشحّة»</b>');
+            const marked=new Set(v.flatMap(g=>g.cos.flatMap(c=>c.items.map(p=>p.id)))), out=strong.filter(id=>!marked.has(id)).length;
+            $('scHead').innerHTML=['ت','الدواء','الحالة','المكاتب'].map(t=>`<th>${t}</th>`).join('');
+            $('scCount').innerHTML=esc(`معروض ${fN(shown.length)} من ${fN(v.length)} دواء · 🔴 أقل من ${E.SHORT_RED} يوم ${fN(v.filter(g=>g.short.lv==='r').length)} · 🟡 أقل من ${E.SHORT_DAYS} يوم ${fN(v.filter(g=>g.short.lv==='y').length)} · ${E.shortPart(v,false)} · ${E.shortPart(v,true)} · الحساب على الشركات اللي إلها مكتب بس · صرفها ${E.SHORT_MIN} بالشهر وفوق · ${monthly.text}`
+                +(out ? ` · ${fN(out)} مادة بإنذار قوي ما داخلة بالقائمة المعروضة — بصندوق «الإنذار»` : ''))
+                +(!d.vendors ? ' · <b style="color:#b91c1c">أسماء الموردين ما محمّلة، فالقائمة فارغة</b>' : '')+(d.alarm ? '' : ' · <b style="color:#b91c1c">الإنذار ينتظر سحبة «البدائل والشحّة»</b>');
         }
         fixNote();
-        $('scBody').innerHTML=shown.map((g,n)=>(isGone ? goneRow(g,n,w) : isCut ? cutRow(g,n,w) : `<tr class="sc-g" data-sc-g="${esc(g.key)}" tabindex="0" aria-expanded="${st.open.has(g.key)}">${numCell(g,n)}<td style="text-align:right;font-weight:700">${drugCell(g)}${namedCell(g,w)}</td>`
+        $('scBody').innerHTML=shown.map((g,n)=>(st.lv==='now' ? (n && E.shortGone(g)===E.shortGone(shown[n-1]) ? '' : `<tr class="sc-h"><td colspan="4">${E.shortPart(v,E.shortGone(g))}</td></tr>`)+shortRow(g,n,w) : isGone ? goneRow(g,n,w) : isCut ? cutRow(g,n,w) : `<tr class="sc-g" data-sc-g="${esc(g.key)}" tabindex="0" aria-expanded="${st.open.has(g.key)}">${numCell(g,n)}<td style="text-align:right;font-weight:700">${drugCell(g)}${namedCell(g,w)}</td>`
             +`<td>${esc(g.form)}</td><td>${badge(g)}</td><td class="sc-v">${offCell(offsOf(g))}</td><td>${fN(mon(g.d))}${g.annualHtml||''}</td><td>${fN(g.q)}</td><td>${days(g.days)}</td><td>${change(g)}</td><td>${pathCell(g)}</td></tr>`)+(st.open.has(g.key) ? detail(g) : '')).join('')
             || '<tr><td colspan="10" style="padding:24px"><div class="text-gray-400">ماكو نتائج'+(st.extra.length ? ' بهاي القائمة' : '')+'</div>'+(words.length ? whyHtml(w) : '')+'</td></tr>';
         if(st.extra.length) $('scBody').insertAdjacentHTML('beforeend', extraRows(w, $('scHead').children.length));
@@ -26170,12 +26229,17 @@ document.addEventListener('DOMContentLoaded', function(){
     const goneAlt=g=>[g.alt.str && 'تركيز ثاني بيه رصيد', g.alt.unk && 'رصيد تركيزه ما مكتوب'].filter(Boolean).join(' · ') || 'ماكو';
     const goneRow=(g,n,w)=>`<tr class="sc-g" data-sc-g="${esc(g.key)}" tabindex="0" aria-expanded="${st.open.has(g.key)}">${numCell(g,n)}<td style="text-align:right;font-weight:700">${drugCell(g)}${namedCell(g,w)}</td><td>${esc(g.form)}</td>`
         +`<td title="من سجل المشتريات، مو تاريخ النفاد">${goneLast(g)}</td><td>${fN(g.dead.length)}</td><td class="sc-v">${offCell(goneOffs(g))}</td><td>${goneAlt(g)}</td></tr>`;
+    function shortRow(g,n,w){
+        const x=g.short;
+        return `<tr class="sc-g" data-sc-g="${esc(g.key)}" tabindex="0" aria-expanded="${st.open.has(g.key)}">${numCell(g,n)}<td style="text-align:right;font-weight:700">${drugCell(g)}${x.strong ? ' <span class="sc-c" style="color:#b91c1c" title="بيها مادة بإنذار قوي من سحبة الأودو">🔔 إنذار قوي</span>' : ''} <div class="text-xs text-gray-500">${esc(g.form)}</div>${scGapHtml(E.gap(g.cos.flatMap(c=>c.items), st.data.items))}${namedCell(g,w)}</td>`
+            +`<td style="text-align:right;font-weight:800;min-width:480px;background:${x.lv==='r' ? '#fee2e2' : '#fef9c3'}">${esc(E.shortText(x))}</td><td class="sc-v">${offCell(offsOf(g))}</td></tr>`;
+    }
     function cutRow(g,n,w){
         const x=g.cut, s=sugOf(g), span=s.length>1 ? ` rowspan="${s.length}"` : '', k=esc(g.key);
         const cells=o=>o ? `<td style="text-align:right;font-weight:700">${o.i ? '<span class="text-xs text-gray-500">الخيار الثاني:</span> ' : ''}<button type="button" class="sc-it" data-sc-item="${esc(o.p.id)}">${en(o.p.name)}</button>${o.p.bonus ? ' 🎁' : ''}${lock(o.p.id,true)}</td><td>${o.p.co ? en(o.p.co) : 'بلا شركة'}</td><td class="sc-v">${offCell(o.p.ven)}</td><td>${fN(mon(o.p.d))}</td><td>${fN(o.p.q)}</td>`
             : '<td colspan="5" class="text-gray-400">ماكو مادة مرشحة</td>';
         return `<tr class="sc-g" data-sc-g="${k}" tabindex="0" aria-expanded="${st.open.has(g.key)}">${numCell(g,n,span)}<td${span} style="text-align:right;font-weight:700">${drugCell(g)} <div class="text-xs text-gray-500">${esc(g.form)}</div>${namedCell({name:g.name, sci:g.sci, str:g.str, cos:[], dead:g.dead},w)}</td>`
-            +`<td${span} style="text-align:right;background:${CUT[x.lv][2]}">${g.why ? `<div style="font-weight:800">${esc(g.why).replace(/: (.*)$/, ': <bdi>$1</bdi>')}</div>` : ''}<b style="color:${CUT[x.lv][1]}">${x.al ? '' : CUT[x.lv][0]+' — '}يكفي ${cutDays(x)}</b><div class="text-xs">كل الشركات سوا: الرصيد ${fN(x.q)}، والصرف ${fN(mon(g.d))} بالشهر · ${leftTxt(g)}${g.annualHtml||''}${x.idle>0 ? ` · وبيها ${fN(x.idle)} بلا صرف، ما محسوبة` : ''}</div>${g.last ? `<div class="text-xs" title="من سجل المشتريات، مو تاريخ النفاد">آخر شراء مسجّل: ${g.last.days ? `قبل ${fN(g.last.days)} يوم` : 'نفس اليوم'} (${g.last.day})</div>` : ''}${x.miss ? `<div class="text-xs" style="color:#92400e;font-weight:700">⚠️ رصيد ${fN(x.miss)} تركيزه ما مكتوب، ما محسوب</div>` : ''}</td>${st.lv==='cand' ? `<td${span}>${repCell(g)}</td>` : ''}${cells(s[0])}</tr>`
+            +`<td${span} style="text-align:right;background:${CUT[x.lv][2]}"><b style="color:${CUT[x.lv][1]}">${CUT[x.lv][0]+' — '}يكفي ${cutDays(x)}</b><div class="text-xs">كل الشركات سوا: الرصيد ${fN(x.q)}، والصرف ${fN(mon(g.d))} بالشهر · ${leftTxt(g)}${g.annualHtml||''}${x.idle>0 ? ` · وبيها ${fN(x.idle)} بلا صرف، ما محسوبة` : ''}</div>${g.last ? `<div class="text-xs" title="من سجل المشتريات، مو تاريخ النفاد">آخر شراء مسجّل: ${g.last.days ? `قبل ${fN(g.last.days)} يوم` : 'نفس اليوم'} (${g.last.day})</div>` : ''}${x.miss ? `<div class="text-xs" style="color:#92400e;font-weight:700">⚠️ رصيد ${fN(x.miss)} تركيزه ما مكتوب، ما محسوب</div>` : ''}</td>${st.lv==='cand' ? `<td${span}>${repCell(g)}</td>` : ''}${cells(s[0])}</tr>`
             +s.slice(1).map(o=>`<tr class="sc-g" data-sc-g2="${k}">${cells(o)}</tr>`).join('');
     }
 
@@ -26279,13 +26343,14 @@ document.addEventListener('DOMContentLoaded', function(){
     function scPdfRows(g,n,full){
         const off=a=>a && a.length ? a.join('، ') : 'بلا مكتب', fmt=v=>v==null ? '—' : fN(Math.floor(v));
         const cut=!full && cutLv(), gone=!full && st.lv==='gone', selected=new Map(cut ? sugOf(g).map(o=>[o.p,o.i]) : []);
-        const bg=cut && g.cut ? CUT[g.cut.lv][2] : ({0:'#fee2e2',1:'#ffedd5',2:'#fef9c3',3:'#ffffff',u:'#f3f4f6'}[g.level]||'#f1f5f9'), other=E.others(g,st.data), seen=new Set();
+        const bg=!full && st.lv==='now' && g.short ? (g.short.lv==='r' ? '#fee2e2' : '#fef9c3') : cut && g.cut ? CUT[g.cut.lv][2] : ({0:'#fee2e2',1:'#ffedd5',2:'#fef9c3',3:'#ffffff',u:'#f3f4f6'}[g.level]||'#f1f5f9'), other=E.others(g,st.data), seen=new Set();
         const details=[g.ok+' of '+g.n+' companies available', 'Last recorded purchase: '+goneLast(g),
             'Replacement: '+repPct(g), 'Alternatives: '+(g.cos||[]).map(c=>(c.name||'No company')+' ('+c.state+')').join('; ')];
         if(g.annualText) details.push(g.annualText);
         if(g.rep) details.push('Purchased: '+fN(g.rep.q)+'; usage: '+fN(g.rep.need));
-        if(g.why) details.unshift(g.why);
-        if(g.cut && !g.cut.al) details.push('Shortage: '+CUT[g.cut.lv][0]+'; counted stock '+fN(g.cut.q)+'; cover '+fmt(g.cut.days)+' days',
+        const sh=!full && st.lv==='now' ? g.short : null;
+        if(sh) details.unshift(E.shortText(sh), ...(sh.strong ? ['إنذار قوي'] : []));
+        if(g.cut) details.push(...(sh ? [] : ['Shortage: '+CUT[g.cut.lv][0]+'; counted stock '+fN(g.cut.q)+'; cover '+fmt(g.cut.days)+' days']),   // the short list has its own stock and days above
             'Stock without usage (not counted): '+fN(g.cut.idle||0)+'; stock without strength (not counted): '+fN(g.cut.miss||0));
         if(g.near) details.push('Unlinked purchase name: '+g.near);
         if(gone) details.push(goneAlt(g));
@@ -26298,7 +26363,7 @@ document.addEventListener('DOMContentLoaded', function(){
         if(g.other && g.other.length) details.push('تركيز ثاني متوفر (عدد الشركات): '+g.other.map(o=>o.str+' ('+o.ok+')').join(' · '));
         const summary={bg, v:{sn:String(n+1), sci:(g.mid ? g.name+' · ' : '')+g.sci+' '+(shownGroup(g)||'(تركيز ما مكتوب)'), form:g.form,
             role:'ملخّص الدواء', name:details, co:'—', org:'—', ven:off(gone ? goneOffs(g) : offsOf(g,full)),
-            q:fN(g.q), m:fN(mon(g.d)), days:fmt(cut && g.cut ? g.cut.days : g.days)}};
+            q:fN(sh ? sh.q : g.q), m:fN(mon(sh ? sh.d : g.d)), days:fmt(sh ? sh.days : cut && g.cut ? g.cut.days : g.days)}};
         const row=(p,role,c)=>{ if(seen.has(p)) return []; seen.add(p); const order=selected.has(p);
             const v=scPdfItem(p,order ? 'اقطع هاي المادة'+(selected.get(p) ? ' (خيار 2)' : '') : role);
             if(c) v.role.push('Company: '+c.state+'; stock '+fN(c.q)+'; monthly usage '+fN(mon(c.d))+'; cover '+fmt(c.days)+' days');
@@ -26312,12 +26377,12 @@ document.addEventListener('DOMContentLoaded', function(){
         if(st.pdf){ window.showToast('⏳ الـPDF بعده يتجهّز...'); return; }
         if(st.dirty || st.data!==await scLoad()) await scRender();
         const d=st.data; if(!d || d.need) return;
-        const gen=!full && isGen(), fix=!full && !gen && st.lv==='fix', isCut=!full && cutLv(), isGone=!full && !gen && st.lv==='gone';
+        const gen=!full && isGen(), fix=!full && !gen && st.lv==='fix', isCut=!full && cutLv(), isGone=!full && !gen && st.lv==='gone', now=!full && !gen && st.lv==='now';
         const v=full ? [...new Set(d.view.groups.concat(d.view.solo||[],d.view.extra||[]))] : st.view||[];
         if(!v.length){ window.showToast('⚠️ ماكو شي بالقائمة الظاهرة'); return; }
         const few=k=>picked(k).join('، ');
         const note=full ? 'شامل: كل الأدوية بلا فلاتر' : [gen && 'النوع: مواد عامة', ...filts().filter(([k])=>st.pick[k].size).map(([k,t])=>t+': '+few(k)), st.q.trim() && 'بحث: '+st.q.trim()+(st.fixed ? ' ('+st.fixed+')' : ''), (isCut || st.minSet || st.min>0 || (st.monOp||'ge')!=='ge') && scMonthly(isCut ? minDef() : 0).text,
-            st.shMin!=='' && 'الحصة من: '+st.shMin, st.shMax!=='' && 'الحصة إلى: '+st.shMax, fix && st.sug && 'بيها ترشيح بس', st.hideNoVen && 'بلا المواد اللي ما إلها مكتب', isCut && st.lv==='now' && !d.alarm && 'الإنذار ينتظر السحبة', isCut && st.hideZero && 'بلا '+(gen ? 'المواد' : 'الأدوية')+' اللي رصيدها من 0 إلى '+E.ZERO_MAX].filter(Boolean).join(' · ');
+            st.shMin!=='' && 'الحصة من: '+st.shMin, st.shMax!=='' && 'الحصة إلى: '+st.shMax, fix && st.sug && 'بيها ترشيح بس', st.hideNoVen && 'بلا المواد اللي ما إلها مكتب', !gen && !full && st.lv==='now' && 'أقل من '+E.SHORT_DAYS+' يوم وصرفها '+E.SHORT_MIN+' بالشهر وفوق، على الشركات اللي إلها مكتب', isCut && st.hideZero && 'بلا '+(gen ? 'المواد' : 'الأدوية')+' اللي رصيدها من 0 إلى '+E.ZERO_MAX].filter(Boolean).join(' · ');
         const cols=[{key:'sn',label:'#',w:9},{key:'sci',label:'الدواء',w:40,align:'right'},{key:'form',label:'الشكل',w:16},
             {key:'role',label:'التفاصيل / الطلب',w:42,rtl:true},{key:'name',label:'المادة / الملخّص',w:65,align:'right'},
             {key:'co',label:'الشركة',w:29},{key:'org',label:'Origin',w:22},{key:'ven',label:'المكتب',w:37,rtl:true},
@@ -26333,21 +26398,27 @@ document.addEventListener('DOMContentLoaded', function(){
                 if(sug && sug.why) item.role.push('Suggestion reason: '+sug.why);
                 return {bg:i%2 ? '#f1f5f9' : '#ffffff', v:{...item, sn:String(i+1)}};
             })]];
+        }else if(now){
+            groups=[false,true].map(z=>[E.shortPart(v,z), v.flatMap((g,i)=>E.shortGone(g)===z ? scPdfRows(g,i,full) : [])]).filter(x=>x[1].length);
         }else{
-            groups=[[full ? 'كل الأدوية' : isCut ? st.lv==='now' ? 'اطلب هسه' : st.lv==='cand' ? 'مرشح ينقطع' : 'راح تشح' : isGone ? 'مقطوعة' : st.lv==='solo' ? SOLO : LV.find(l=>l[0]===st.lv)[1], v.flatMap((g,i)=>scPdfRows(g,i,full))]];
+            groups=[[full ? 'كل الأدوية' : !gen && st.lv==='now' ? 'قائمة الشحّة' : isCut ? st.lv==='cand' ? 'مرشح ينقطع' : 'راح تشح' : isGone ? 'مقطوعة' : st.lv==='solo' ? SOLO : LV.find(l=>l[0]===st.lv)[1], v.flatMap((g,i)=>scPdfRows(g,i,full))]];
         }
         // jsPDF keeps every page image until save(), so a large list is saved as several files.
         // A drug's rows stay in one file.
         const long=groups.reduce((n,g)=>n+g[1].length,0)>400;
         const parts=[[]], PART_ROWS=2000;   // about 400 pages
-        groups[0][1].forEach(r=>{ const cur=parts[parts.length-1];
-            if(cur.length>=PART_ROWS && (gen || fix || r.v.role==='ملخّص الدواء')) parts.push([r]); else cur.push(r); });
+        let size=0;
+        groups.forEach(([name,rows])=>{ let cur=null; rows.forEach(r=>{
+            if(size>=PART_ROWS && (gen || fix || r.v.role==='ملخّص الدواء')){ parts.push([]); size=0; cur=null; }
+            if(!cur){ cur=[name,[]]; parts[parts.length-1].push(cur); }
+            cur[1].push(r); size++;
+        }); });
         st.pdf=true; $('scStatus').textContent='⏳ الـPDF يتجهّز...';
         try{ for(let i=0;i<parts.length;i++){
             const of=parts.length>1 ? ' — جزء '+(i+1)+' من '+parts.length : '';
-            await window.dtPdfGrouped({title:'Mansoor Pharmacy Report — '+(gen ? 'المواد العامة' : isCut ? st.lv==='now' ? 'اطلب هسه' : st.lv==='cand' ? 'أدوية مرشحة تنقطع' : 'أدوية راح تشح' : isGone ? 'أدوية مقطوعة' : 'البدائل والشحّة')+of, note, cols, groups:[[groups[0][0], parts[i]]], fileName:(gen ? 'scarcity_general' : fix ? 'scarcity_missing_strength' : isCut ? 'scarcity_to_order' : isGone ? 'scarcity_gone' : full ? 'scarcity_full' : 'scarcity')+(parts.length>1 ? '_part'+(i+1)+'of'+parts.length : ''), fs:3.8,
+            await window.dtPdfGrouped({title:'Mansoor Pharmacy Report — '+(gen ? 'المواد العامة' : !full && st.lv==='now' ? 'قائمة الشحّة' : isCut ? st.lv==='cand' ? 'أدوية مرشحة تنقطع' : 'أدوية راح تشح' : isGone ? 'أدوية مقطوعة' : 'البدائل والشحّة')+of, note, cols, groups:parts[i], fileName:(gen ? 'scarcity_general' : fix ? 'scarcity_missing_strength' : isCut || !gen && !full && st.lv==='now' ? 'scarcity_to_order' : isGone ? 'scarcity_gone' : full ? 'scarcity_full' : 'scarcity')+(parts.length>1 ? '_part'+(i+1)+'of'+parts.length : ''), fs:3.8,
             unlimited:true, searchKeys:['sn','sci','form','role','name','co','org','ven','q','m','days'], repeatGroup:true, dpr:long ? 1.5 : 2.2, quality:long ? 0.75 : 0.85, onProgress:n=>{ $('scStatus').textContent='⏳ الـPDF يتجهّز'+of+'... صفحة '+n; },
-            bandText:(t,n)=>`${t}  (${v.length} ${fix || gen ? 'مادة' : 'مجموعة'})${fix ? '  ·  «؟» = ترشيح ما متأكد' : ''}`}); } }
+            bandText:(t,n)=>now ? t : `${t}  (${v.length} ${fix || gen ? 'مادة' : 'مجموعة'})${fix ? '  ·  «؟» = ترشيح ما متأكد' : ''}`}); } }
         catch(e){ console.error('scarcity pdf', e); window.showToast('❌ الـPDF ما طلع: '+(e && e.message || e)); }
         finally{ st.pdf=false; $('scStatus').textContent=''; }
     }
@@ -26421,7 +26492,7 @@ document.addEventListener('DOMContentLoaded', function(){
         if(miss.length) throw new Error('الملف ناقصه أعمدة: '+miss.join(' · '));
         const b=hdr.indexOf('Bought 60 Days'); if(b>=0){ keys.push('buy'); idx.push(b); }   // optional: pulls before 2026-12-27 have no purchases
         const a=hdr.indexOf('Sold 365 Days'); if(a>=0){ keys.push('sold365'); idx.push(a); }
-        [['bday','Bought By Day'],['watch','Shortage Watch'],['watchDay','Shortage Data Day']].forEach(([k,h])=>{ const i=hdr.indexOf(h); if(i>=0){ keys.push(k); idx.push(i); } });   // optional: pulls before 2026-12-30
+        [['bday','Bought By Day'],['watch','Shortage Watch'],['watchDay','Shortage Data Day'],['slog','Stock Days']].forEach(([k,h])=>{ const i=hdr.indexOf(h); if(i>=0){ keys.push(k); idx.push(i); } });   // optional: pulls before 2026-12-30
         const body=aoa.slice(1).filter(r=>String(r[idx[0]]||'').trim()).map(r=>idx.map(j=>r[j]==null || r[j]===false ? '' : String(r[j]).trim()));
         if(!body.length) throw new Error('الملف فارغ');
         // The pull time travels inside the sheet; a file without it (older pull) is dated by the file itself
@@ -26563,6 +26634,9 @@ document.addEventListener('DOMContentLoaded', function(){
             if(e.target.matches('[data-sc-sug]')){ st.sug=e.target.checked; st.page=1; draw(); } });
         tab.addEventListener('click', e=>{
             const row=e.target.closest('[data-sc-fix]'), kd=e.target.closest('[data-sc-kind]'), ed=e.target.closest('[data-sc-ed]'), set=e.target.closest('[data-sc-set]');
+            const gp=e.target.closest('[data-sc-gap]');
+            if(gp){ const box=gp.parentElement.nextElementSibling; box.hidden=!box.hidden; gp.parentElement.querySelectorAll('[data-sc-gap]').forEach(b=>b.setAttribute('aria-expanded', String(!box.hidden))); return; }
+            if(e.target.closest('.sc-gpop')) return;
             if(filClick(e.target)) return;
             if(kd){ st.kind=kd.dataset.scKind; st.page=1; draw(); return; }
             if(bulkClick(e.target)) return;
@@ -26661,7 +26735,62 @@ function swEngine(){
                 cos:cs.map(c=>{ const p=c.items.slice().sort((a,b)=>b.d-a.d)[0]; return {id:p.id, name:p.name, ven:p.ven||[], need:Math.ceil(need*c.d/sum)}; })};
         }).filter(x=>x.need>0 && x.cos.length).sort((a,b)=>a.days-b.days);
     }
-    return {alarm, bought, note, compare, rest, sigOf, nameKey, day, REST_DAYS, REST_MAX};
+    // «أسماء شحيحة» (Mustafa 2027-01-01): one line per scientific name and strength that is running out as a whole. Display only.
+    // rows = Sheet3 items · info = Product_Info rows with the day log written by tools/early_alarm.py day_log · today = day of Sheet3
+    // null = this pull has no day log. No expiry here: the app holds only the lots close to their end (Expiry_Materials), not all lots in stock.
+    function scarce(groups, rows, info, today){
+        if(!(info||[]).some(r=>r.slog)) return null;
+        const DAYS=135, LATE=30, at=(info.find(r=>r.watchDay)||{}).watchDay||'', past=Math.max(0, gap(String(at).slice(0,10), today)||0), num=v=>{ const x=Number(v); return isFinite(x) ? x : 0; };
+        const log=new Map(), year=new Map(), live=new Map();
+        info.forEach(r=>{
+            const id=String(r.id), w=String(r.slog||'').split('|'); year.set(id, Math.max(0,num(r.sold365)));
+            if(w.length!==5 || w[0][0]!=='d') return;
+            const sale=w[0].slice(1).split(',').map(num); if(sale.length!==DAYS || !/^[0-9a-f]+$/.test(w[1])) return;
+            const bits=[...w[1].padStart(Math.ceil(DAYS/4),'0')].map(c=>parseInt(c,16).toString(2).padStart(4,'0')).join('').slice(-DAYS);
+            log.set(id, {sale, bits, under:{14:+w[2], 22:+w[3]}, ups:w[4].split(',').filter(Boolean).map(t=>t.split(':').map(Number))});
+        });
+        (rows||[]).forEach(r=>{ const a=live.get(r.id), x={avg:Math.max(0,r.avgD||0), s:Math.max(0,r.mansour||0), apple:Math.max(0,r.apple||0)};   // one product on two rows: the row with the higher stock of both warehouses together, as in the groups
+            if(a){ const b=x.s+x.apple>a.s+a.apple ? x : a; live.set(r.id, {avg:Math.max(a.avg,x.avg), s:b.s, apple:b.apple}); }else live.set(r.id, x); });
+        const out=[];
+        groups.filter(g=>!g.unk && !g.none).forEach(g=>{
+            const sale=new Array(DAYS).fill(0), has=new Array(DAYS).fill(false); let all=0, known=0, recent=0, guess=0, logged=0, stock=0, apple=0;
+            // a company that ran out long ago has neither stock nor recent sale, so the groups keep it in g.dead; its sale of the year still makes it one of the name's companies
+            const list=g.cos.map(c=>({co:nameKey(c.items[0].co), items:c.items.slice()}));
+            (g.dead||[]).filter(p=>year.get(p.id)>0 && !g.cos.some(c=>c.items.includes(p))).forEach(p=>{ const co=nameKey(p.co), c=list.find(c=>c.co===co); if(c) c.items.push(p); else list.push({co, items:[p]}); });
+            const cos=list.map(c=>{
+                const its=c.items.filter(p=>live.has(p.id)).map(p=>{ const x=live.get(p.id); return {p, ...x, m:x.avg*30, y:year.get(p.id)||0, L:String(p.name).includes('@') ? 22 : 14, log:log.get(p.id)}; });
+                let wait=Infinity, rose=Infinity, m=0, y=0, q=0, need=0;
+                its.forEach(x=>{
+                    m+=x.m; y+=x.y; q+=x.s; need+=x.L*x.avg; all+=x.m; stock+=x.s; apple+=x.apple;
+                    const used=x.m>0 || x.y>0, over=x.s>0 && x.s>x.L*x.avg;
+                    if(x.log){
+                        known+=x.m; logged++; x.log.sale.forEach((v,i)=>{ sale[i]+=v; if(x.log.bits[i]==='1') has[i]=true; });
+                        const r=Math.max(x.avg, x.y/365, .05); x.log.ups.forEach(([ago,n])=>{ if(n>=Math.max(3,7*r) && ago+past<=LATE) rose=Math.min(rose,ago+past); });
+                    }else{ recent+=x.avg; guess+=Math.max(x.avg, x.y/365); }
+                    if(used) wait=Math.min(wait, over ? 0 : x.log ? x.log.under[x.L]+past : NaN);   // NaN = one item without history: the company's days are unknown
+                });
+                const lead=its.slice().sort((a,b)=>(!!(b.p.ven||[]).length-!!(a.p.ven||[]).length) || b.m-a.m || b.y-a.y)[0]; if(!lead) return null;
+                const low=q<=need || q===0, ven=[...new Set(its.flatMap(x=>x.p.ven||[]))].sort(), big=m>=10 || y/12>=10 || q>=100, up=isFinite(rose) && big && q>0;
+                const kind=!ven.length ? '' : up ? (low ? 'upLow' : q>=10 ? 'up' : '') : !low && q>=10 && big ? 'stock' : '';
+                return {id:lead.p.id, name:lead.p.name, L:lead.L, m, y, q, low, kind, ven, rose:isFinite(rose) ? rose : null, wait:low && isFinite(wait) ? wait : null, days:m>0 ? q/(m/30) : null};
+            }).filter(Boolean);
+            if(!cos.some(c=>c.ven.length)) return;
+            const on=has.filter(Boolean).length, sum=top=>sale.reduce((s,v)=>s+Math.min(top,Math.max(0,v)),0)/Math.max(1,on), q=stock+apple;
+            // the quantity is shown only when the history covers the name: 90 days with stock and 95% of its sale. Otherwise the sale is an estimate («~»):
+            // one day's sale is cut at three usual weeks, and an item without history counts by its year too
+            const ok=on>=90 && all>0 && known/all>=.95, weeks=[]; for(let i=2;i+7<=DAYS;i+=7){ const w=sale.slice(i,i+7).reduce((s,v)=>s+Math.max(0,v),0); if(w>0) weeks.push(w); }
+            weeks.sort((a,b)=>a-b); const mid=weeks.length>>1, usual=weeks.length ? (weeks.length%2 ? weeks[mid] : (weeks[mid-1]+weeks[mid])/2) : Infinity;
+            const rate=ok ? sum(Infinity)+recent : (logged ? sum(3*usual) : 0)+guess;
+            cos.forEach(c=>{ c.share=all>0 ? c.m/all : 0; });
+            const lowShare=cos.reduce((s,c)=>s+(c.low ? c.share : 0),0), alive=cos.filter(c=>c.m>0 || c.y/12>=5).length;
+            if(alive<2 || rate*30<100 || lowShare<.7-1e-9 || q/rate>45) return;
+            cos.sort((a,b)=>Math.max(b.m,b.y/12)-Math.max(a.m,a.y/12));
+            out.push({key:g.key, name:(g.name||g.sci)+' '+String(g.form||'').toLowerCase()+' '+(g.str||''), rate, q, apple, days:q/rate, ok, gross:rate*REST_DAYS, need:ok ? Math.round(rate*REST_DAYS-q) : null, cos,
+                up:cos.filter(c=>c.kind==='up').sort((a,b)=>b.q-a.q), upLow:cos.filter(c=>c.kind==='upLow'), stock:cos.filter(c=>c.kind==='stock')});
+        });
+        return {at:String(at).slice(0,10), past, list:out.sort((a,b)=>a.days-b.days || b.rate-a.rate)};
+    }
+    return {alarm, bought, note, compare, rest, scarce, sigOf, nameKey, day, REST_DAYS, REST_MAX};
 }
 (function(){
     const S=swEngine(), $=id=>document.getElementById(id), PAGE=60;
@@ -26693,22 +26822,57 @@ function swEngine(){
         }catch(e){ console.warn('order log', e); }
         return chain;
     };
-    let cur='', all=false, V=null, run=0;
+    let cur='', all=false, V=null, run=0; const open=new Set();
     const item=(id,name)=>id ? `<button type="button" class="sc-it" data-sc-item="${esc(id)}"><span dir="ltr">${esc(name)}</span></button>` : esc(name);
-    const table=(h,rows)=>rows.length ? `<table class="sc-tbl"><thead><tr>${['ت',...h].map(t=>`<th>${t}</th>`).join('')}</tr></thead><tbody>${(all ? rows : rows.slice(0,PAGE)).map((r,i)=>`<tr><td>${i+1}</td>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    const table=(h,rows,under)=>rows.length ? `<table class="sc-tbl"><thead><tr>${['ت',...h].map(t=>`<th>${t}</th>`).join('')}</tr></thead><tbody>${(all ? rows : rows.slice(0,PAGE)).map((r,i)=>`<tr><td>${i+1}</td>${r.map(c=>`<td>${c}</td>`).join('')}</tr>${under && under(i) ? `<tr><td colspan="${h.length+1}" style="background:#f1f5f9">${under(i)}</td></tr>` : ''}`).join('')}</tbody></table>`
         +(!all && rows.length>PAGE ? `<button type="button" class="ios-btn text-xs px-3 py-2 font-bold mt-2" data-sw-all>عرض الكل (${fN(rows.length)})</button>` : '') : '<div class="text-gray-400 py-3">ماكو شي بهاي القائمة</div>';
+    // ---- «أسماء شحيحة»: one line per name, opens as a card
+    const n0=n=>Math.round(n).toLocaleString('en-US'), ltr=t=>`<span dir="ltr" style="unicode-bidi:isolate">${esc(t)}</span>`, col=(c,t)=>`<b style="color:${c}">${t}</b>`;
+    const G='#15803d', R='#b91c1c', O='#b45309', B='#1d4ed8', clean=t=>String(t).split('/')[0].replace(/[@=&]+/g,'').replace(/\s+/g,' ').trim()||String(t);
+    const office=c=>c.ven.length ? `<span title="${esc(c.ven.join('، '))}">${esc(c.ven[0].split(/\/|خصم|%| - |\(|&&|طلب|بدون/)[0].trim()||c.ven[0])}${c.ven.length>1 ? ` +${c.ven.length-1}` : ''}</span>` : 'بلا مكتب';
+    const brief=c=>`${ltr(clean(c.name))} (${n0(c.q)})`;
+    const why=c=>c.kind==='up' ? col(G,`رصيدها زاد قبل ${c.rose} يوم وفوق حدها`) : c.kind==='upLow' ? col(O,`زاد قبل ${c.rose} يوم، بس ما يكفي (تحت ${c.L})`) : c.kind==='stock' ? col(B,'عدها رصيد، ما نعرف تجي لو لا')
+        : c.low ? `<span style="color:${R}">تحت حدها ${c.wait==null ? '(المدة غير معروفة)' : c.wait<=V.scarce.past ? 'توها' : c.wait>=700 ? 'من سنتين تقريباً أو أكثر' : `من حوالي ${c.wait} يوم`} (حدها ${c.L})</span>` : c.ven.length ? 'رصيد قليل' : 'بلا مكتب';
+    function scarceCard(x){
+        const cs=x.cos.filter(c=>c.m>0 || c.q>0).sort((a,b)=>b.m-a.m), key=cs.filter(c=>c.kind), show=key.concat(cs.filter(c=>!c.kind)).slice(0,Math.max(9,key.length)).sort((a,b)=>b.m-a.m), left=cs.length-show.length, u=x.up[0];
+        const tile=(t,v,s,hot)=>`<div style="flex:1 1 130px;background:${hot ? '#fff7ed' : '#f8fafc'};border:1px solid ${hot ? '#fdba74' : '#e2e8f0'};border-radius:8px;padding:8px 12px"><small style="color:#64748b">${t}</small><div style="font-size:20px;font-weight:800">${v}</div><small style="color:#64748b">${s||''}</small></div>`;
+        const box=(good,t)=>`<div style="margin-top:10px;padding:10px 12px;border-radius:8px;line-height:1.8;background:${good ? '#f0fdf4' : '#fef2f2'};border:1px solid ${good ? '#86efac' : '#fca5a5'}">${t}</div>`;
+        return `<div style="text-align:right;background:#fff;border-right:6px solid #0f766e;border-radius:10px;padding:12px 14px"><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">`
+            +tile('الصرف بالشهر',(x.ok ? '' : '~')+n0(x.rate*30))+tile('الرصيد كله',n0(x.q),x.apple ? `منها ${n0(x.apple)} بالتفاح` : '')+tile('يكفي',col(R,n0(x.days)+' يوم'))
+            +tile(`حاجة الاسم لـ${S.REST_DAYS} يوم (اقتراح)`,x.ok ? n0(x.need) : col(O,'ما تنعرض'),x.ok ? ltr(`${n0(x.gross)} − ${n0(x.q)}`) : 'التاريخ ناقص',true)+'</div>'
+            +`<table class="sc-tbl"><thead><tr>${['الشركة','حصتها','رصيدها','يكفيها','ليش','المكتب'].map(t=>`<th>${t}</th>`).join('')}</tr></thead><tbody>${show.map(c=>`<tr><td>${item(c.id,clean(c.name))}</td><td>${n0(c.share*100)}%</td><td>${n0(c.q)}</td><td>${c.days==null ? '—' : n0(c.days)+' يوم'}</td><td>${why(c)}</td><td>${office(c)}</td></tr>`).join('')}</tbody></table>`
+            +(left>0 ? `<div class="text-xs text-gray-500 mt-1">و${left} شركات ثانية رصيدها وصرفها قليل</div>` : '')
+            +(u ? box(true,`✅ شركة رصيدها زاد قريب: <b>${ltr(clean(u.name))}</b> — المكتب: ${office(u)}<br>زاد رصيدها قبل ${u.rose} يوم، عدها ${n0(u.q)}، وصرفها الحالي ${n0(u.m)} بالشهر. <b>اسأل المكتب يگدر يوفر الكمية لو لا.</b> الصلاحية ما تنعرف.`+(x.up.length>1 ? '<br>وهم زاد رصيدها: '+x.up.slice(1).map(c=>`${brief(c)} — ${office(c)}`).join('، ') : ''))
+                : box(false,'⛔ ماكو شركة نگدر نگول عنها توصل وتكفي. <b>ما نقترح شركة.</b>'+(x.stock.length ? '<br>للعلم بس، عدها رصيد وما زاد قريب: '+x.stock.map(c=>`${brief(c)} — ${office(c)}`).join('، ') : '')))+'</div>';
+    }
+    function scarceTable(list){
+        const alt=x=>{ const u=x.up[0]; if(u) return `${col(G,ltr(clean(u.name)))}<br>زاد قبل ${u.rose} يوم، عدها ${n0(u.q)}، صرفها ${n0(u.m)}/شهر — ${office(u)}`;
+            return col(R,'ماكو شركة توصل وتكفي')+(x.upLow.length ? '<br>زاد رصيدها بس ما يكفي: '+x.upLow.slice(0,2).map(brief).join('، ') : '')+(x.stock.length ? '<br>عدها رصيد وما زاد قريب: '+x.stock.slice(0,2).map(brief).join('، ') : ''); };
+        return table(['الاسم والتركيز','الصرف بالشهر','الرصيد','يكفي','حاجة 200 يوم','الشركة البديلة'], list.map(x=>[`<button type="button" class="sc-it" data-sw-n="${esc(x.key)}" aria-expanded="${open.has(x.key)}">${open.has(x.key) ? '▾' : '◂'} ${ltr(x.name)}</button>`,(x.ok ? '' : '~')+n0(x.rate*30),n0(x.q),col(R,n0(x.days)+' يوم'),x.ok ? `<b>${n0(x.need)}</b>` : `<span style="color:${O}">ما تنعرض: التاريخ ناقص</span>`,alt(x)]),
+            i=>open.has(list[i].key) ? scarceCard(list[i]) : '');
+    }
     function draw(){
-        const A=V.alarm, C=V.cmp, T=[['strong','🔴 إنذار قوي',A && A.strong],['early','🟡 إنذار مبكر',A && A.early],['rise','📈 صرفها زاد',A && A.rise],['late','📦 انطلب وما وصل',C && C.late],['short','➗ وصل ناقص',C && C.short],['rest',`🛒 اقتراح ${S.REST_DAYS} يوم`,V.rest]];
+        const A=V.alarm, C=V.cmp, T=[['scarce','🧪 أسماء شحيحة',V.scarce && V.scarce.list],['strong','🔴 إنذار قوي',A && A.strong],['early','🟡 إنذار مبكر',A && A.early],['rise','📈 صرفها زاد',A && A.rise],['late','📦 انطلب وما وصل',C && C.late],['short','➗ وصل ناقص',C && C.short],['rest',`🛒 اقتراح ${S.REST_DAYS} يوم`,V.rest]];
         const n=x=>x[2] ? fN(x[2].length) : '—';
         $('swSum').textContent='🔔 الإنذار والطلب — '+T.map(x=>x[1]+' '+n(x)).join(' · ');
         $('swTabs').innerHTML=T.map(x=>`<button type="button" class="ios-btn text-xs px-3 py-2 font-bold" data-sw="${x[0]}" aria-pressed="${cur===x[0]}" style="${cur===x[0] ? 'background:#c2410c;color:#fff' : 'background:#fff;color:#c2410c;border:1px solid #fdba74'}">${x[1]} (${n(x)})</button>`).join('');
         const name=x=>item(x.id, V.names.get(x.id)||x.id); let note='', html='';
-        if(cur==='strong' || cur==='early' || cur==='rise'){
+        const mark=x=>{ const p=V.byItem.get(x.id); return p && cur!=='rise' ? scGapHtml(V.gap([p], V.items)) : ''; };
+        if(cur==='scarce'){
+            const Z=V.scarce;
+            if(V.scarceErr) note='❌ هاي القائمة ما انحسبت: '+V.scarceErr;
+            else if(!Z) note='ماكو بيانات: هاي القائمة تحتاج سحبة «🚨 البدائل والشحّة» جديدة من لوحة التحكم بالـMSI.';
+            else{
+                note=`الاسم كله رصيده يكفي 45 يوم أو أقل، و70% من صرفه عند شركات نازلة تحت حدها (22 يوم لمواد @ و14 لغيرها). حاجة ${S.REST_DAYS} يوم = صرف الاسم كله × ${S.REST_DAYS} ناقص رصيده، بالمخزنين. الحصة ويكفيها من معدل الإكسل ورصيد المنصور. `
+                    +`«زاد رصيدها» مو ضمان إنها توصل مرة ثانية، وصلاحيتها ما تنعرف من هنا. اقتراح بس: كميات الطلب ما تتغيّر. التاريخ اليومي لنهاية يوم ${Z.at||'؟'}.`+(V.vendors ? '' : ' ⚠️ أسماء المكاتب ما محمّلة.');
+                html=scarceTable(Z.list);
+            }
+        }else if(cur==='strong' || cur==='early' || cur==='rise'){
             if(!A) note='الإنذار يحتاج سحبة «🚨 البدائل والشحّة» من لوحة التحكم بالـMSI.';
             else{
                 note=(cur==='rise' ? 'صرف آخر 135 يوم مرة ونص أو أكثر من قبل، والرصيد يكفي 22 يوم أو أقل، ومو من بيعة كبيرة وحدة. ' : `ترشيح، مو أكيد: ممكن تنقطع خلال 60 يوم. بالتجربة على الماضي القوي صح بحدود 82%، والقوي ويّا المبكر 72%، والواقع ممكن أقل. «انقطعت» = رصيد أقل من 3 أيام صرف لمدة أسبوع. `)
                     +`البيانات لنهاية يوم ${A.at||'؟'}. المواد الجديدة بعد 2026-12-27 ما تنحسب.`;
-                html=table(['المادة','رصيد ذاك اليوم','يكفي (يوم)','الصرف الشهري',...(cur==='rise' ? ['زاد (مرة)','الإنذار'] : [])], A[cur].map(x=>[name(x),fN(x.stock),fN(x.cover),fN(x.monthly),...(cur==='rise' ? [fN(x.rise),x.level==='strong' ? '🔴 قوي' : x.level ? '🟡 مبكر' : '—'] : [])]));
+                html=table(['المادة','رصيد ذاك اليوم','يكفي (يوم)','الصرف الشهري',...(cur==='rise' ? ['زاد (مرة)','الإنذار'] : [])], A[cur].map(x=>[name(x)+mark(x),fN(x.stock),fN(x.cover),fN(x.monthly),...(cur==='rise' ? [fN(x.rise),x.level==='strong' ? '🔴 قوي' : x.level ? '🟡 مبكر' : '—'] : [])]));
             }
         }else if(cur==='late' || cur==='short'){
             if(!C) note=V.why;
@@ -26724,7 +26888,7 @@ function swEngine(){
         }
         $('swNote').textContent=note; $('swList').innerHTML=html;
     }
-    window.swRender=async function(d){
+    window.swRender=async function(d, gap){
         const box=$('swBox'); if(!box || !d || d.need) return;
         const me=++run;
         try{
@@ -26734,13 +26898,15 @@ function swEngine(){
             try{ rounds=await tx(); }catch(e){ logErr=String(e && e.message || e); }
             if(me!==run) return;
             const names=new Map(), ids=new Map(); (d.rows||[]).forEach(r=>{ if(!r.id || /^n\/?a$/i.test(r.id)) return; names.set(r.id,r.name); const k=S.nameKey(r.name); ids.set(k, ids.has(k) && ids.get(k)!==r.id ? '' : r.id); });
-            V={alarm:S.alarm(rows), cmp:buys && upTo ? S.compare(rounds, buys, n=>ids.get(S.nameKey(n)), upTo) : null, rest:S.rest(d.view.groups), names, upTo, why};
-            cur=cur || 'strong'; box.style.display='block'; draw();
+            let scarce=null, scarceErr=''; try{ scarce=S.scarce(d.view.groups.concat(d.view.solo), d.rows, rows, S.day(d.at)); }catch(e){ console.error('scarce names', e); scarceErr=String(e && e.message || e); }   // its failure never hides the other lists
+            V={scarce, scarceErr, vendors:d.vendors, alarm:S.alarm(rows), cmp:buys && upTo ? S.compare(rounds, buys, n=>ids.get(S.nameKey(n)), upTo) : null, rest:S.rest(d.view.groups), names, upTo, why, gap, items:d.items||[], byItem:new Map((d.items||[]).map(p=>[p.id,p]))};
+            cur=cur || 'scarce'; box.style.display='block'; draw();
         }catch(e){ console.error('scarcity watch', e); box.style.display='block'; $('swSum').textContent='🔔 الإنذار والطلب: ❌ '+(e && e.message || e); }
     };
     document.addEventListener('click',e=>{
-        const t=e.target.closest && e.target.closest('[data-sw],[data-sw-all]'); if(!t || !V) return;
-        if(t.dataset.sw){ cur=t.dataset.sw; all=false; }else all=true;
+        const t=e.target.closest && e.target.closest('[data-sw],[data-sw-all],[data-sw-n]'); if(!t || !V) return;
+        if(t.dataset.swN){ const k=t.dataset.swN; if(!open.delete(k)) open.add(k); }
+        else if(t.dataset.sw){ cur=t.dataset.sw; all=false; }else all=true;
         draw();
     });
 })();
