@@ -12838,6 +12838,54 @@ async function stageRollback(){
     await archiveLoadFallback();
     await stageDrop();
 }
+// ----- phone download: what has arrived is kept here, piece by piece, until the whole copy is in and checked -----
+// Every piece belongs to one git blob sha (= the content itself), so pieces of two different copies can never be joined.
+const DL_DB_NAME='mansoor_phone_dl', DL_PIECE=1024*1024;
+const dlDo=(s,mode,fn)=>syncDb(DL_DB_NAME, ['parts','meta'], s, mode, fn);
+const dlRange=sha=>IDBKeyRange.bound(sha+'/', sha+'/\uffff');
+const dlParts=sha=>dlDo('parts','readonly',o=>o.getAll(dlRange(sha)));
+const dlAdd=(sha,from,u8)=>dlDo('parts','readwrite',o=>o.put(u8, sha+'/'+String(from).padStart(12,'0')));
+const dlGet=k=>dlDo('meta','readonly',o=>o.get(k)), dlPut=(k,v)=>dlDo('meta','readwrite',o=>o.put(v,k));
+async function dlForget(sha){ await dlDo('meta','readwrite',o=>o.delete('ok:'+sha)); await dlDo('parts','readwrite',o=>o.delete(dlRange(sha))); }
+async function dlDrop(){ await dlDo('meta','readwrite',o=>o.clear()); await dlDo('parts','readwrite',o=>o.clear()); }
+// Keeps only the pieces that the copy being downloaded still needs (an unchanged file is not downloaded again)
+async function dlKeepOnly(shas){
+    const keys=await dlDo('parts','readonly',o=>o.getAllKeys());
+    for(const sha of new Set(keys.map(k=>String(k).split('/')[0]))) if(!shas.has(sha)) await dlForget(sha);
+}
+// The file as one Blob, only if every byte is the one GitHub has; otherwise null. (No crypto.subtle on plain http: size and gzip's own check remain.)
+async function dlWhole(f){
+    const parts=await dlParts(f.sha), blob=new Blob(parts);
+    if(blob.size!==f.size) return null;
+    if(window.crypto && crypto.subtle){
+        const d=await crypto.subtle.digest('SHA-1', await new Blob(['blob '+f.size+'\0', ...parts]).arrayBuffer());
+        if(Array.from(new Uint8Array(d), x=>x.toString(16).padStart(2,'0')).join('')!==f.sha) return null;
+    }
+    return blob;
+}
+async function dlJson(f){
+    const b=await dlWhole(f);
+    if(!b) throw new Error('ملف ناقص أو تالف: '+f.path);
+    return JSON.parse(await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+// Screen stays on until stop(). The system drops the lock whenever the page is hidden, so it is asked for again on return
+// (and on the next touch, for a browser that refuses without one).
+function keepAwake(){
+    let lock=null, on=true, asking=false;
+    const held=()=>!!(lock && !lock.released);
+    const ask=async()=>{
+        if(!on || asking || held() || document.visibilityState!=='visible' || !('wakeLock' in navigator)) return held();
+        asking=true;
+        try{ const l=await navigator.wakeLock.request('screen'); if(on) lock=l; else await l.release(); }catch(_){}
+        asking=false; return held();
+    };
+    document.addEventListener('visibilitychange', ask); document.addEventListener('pointerdown', ask);
+    return {ask, stop:async()=>{
+        on=false; document.removeEventListener('visibilitychange', ask); document.removeEventListener('pointerdown', ask);
+        try{ if(held()) await lock.release(); }catch(_){}
+        lock=null;
+    }};
+}
 // Stops this page for good: nothing loads, nothing saves, and a page lock that is held stays held.
 async function syncHalt(text, e){
     _restoring=true;
@@ -12849,14 +12897,13 @@ async function syncHalt(text, e){
     await new Promise(()=>{});
 }
 // Before anything is loaded: a replacement that was cut half way (power, crash, closed page) goes back to the old copy.
-// Laptops only (file://): the phone never replaces this way, so it has nothing to go back to.
+// The phone replaces the same way (ghPullRun), so it comes back the same way.
 async function syncRecover(){
-    if(location.protocol!=='file:') return false;
     let j=null;
     // «could not read» is not «no journal»: the data may be half old and half new, so nothing is loaded
     for(let i=1;;i++){
         try{ j=await stageGet('meta','journal'); break; }
-        catch(e){ if(i===3) await syncHalt('❌ ما گدرنا نتأكد إن بيانات هذا اللابتوب كاملة:\n', e); await new Promise(r=>setTimeout(r,500)); }
+        catch(e){ if(i===3) await syncHalt('❌ ما گدرنا نتأكد إن بيانات هذا الجهاز كاملة:\n', e); await new Promise(r=>setTimeout(r,500)); }
     }
     if(!j) return false;
     _restoring=true;
@@ -13955,130 +14002,205 @@ window.onload=async()=>{
         };
 
         btn.onclick=()=>syncPageLock(ghPullRun, ()=>alert(SYNC_PAGE_BUSY));   // whole restore + sheet download
-        const ghPullRun=async function(){
+        const dlMB=n=>(n/1048576).toFixed(1)+'MB';
+        // Brings one file (by its blob sha) into the phone's own store, starting after what is already there.
+        // Ends only when the file is whole. Throws: {gone} = GitHub no longer has it, {stop} = trying again will not help.
+        async function dlFetchFile(c, f, onBytes, onKept){
+            const MAX_FAILS=6, url=`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/git/blobs/${f.sha}`;
+            let got=(await dlParts(f.sha)).reduce((a,p)=>a+p.length,0), best=got, fails=0, noAnswer=0, noRange=false;
+            if(got>f.size){ await dlForget(f.sha); got=best=0; }
+            onBytes(got);
+            while(got<f.size){
+                const ctl=new AbortController(), buf=[]; let n=0, idle=0, answered=false, err=null;
+                const flush=async()=>{
+                    if(!n) return;
+                    const u=new Uint8Array(n); let p=0; for(const b of buf){ u.set(b,p); p+=b.length; }
+                    buf.length=0; n=0;
+                    try{ await dlAdd(f.sha, got, u); }
+                    catch(e){ throw Object.assign(new Error('ما انحفظ الجزء بالموبايل (مساحة الخزن؟): '+(e && e.message || e)),{stop:true}); }
+                    got+=u.length; await onKept(got);
+                };
+                // a connection that died while the phone was asleep gives no error: 30 s without a byte ends it (6 s right after coming back)
+                const dog=setInterval(()=>{ if(++idle>=10) ctl.abort(); }, 3000);
+                const back=()=>{ if(document.visibilityState==='visible') idle=Math.max(idle,8); };
+                document.addEventListener('visibilitychange', back);
+                try{
+                    const headers={Authorization:`Bearer ${c.token}`,Accept:'application/vnd.github.raw'};
+                    if(got && !noRange) headers.Range=`bytes=${got}-`;
+                    const res=await fetch(url,{headers, cache:'no-store', signal:ctl.signal});
+                    answered=true; idle=0;
+                    if(res.status===404) throw Object.assign(new Error('النسخة تبدّلت على GitHub'),{gone:true});
+                    if(res.status===401) throw Object.assign(new Error('التوكن غير صالح أو منتهي'),{stop:true});
+                    if(res.status===403 || res.status===429) throw Object.assign(new Error('GitHub رفض الطلب ('+res.status+') — انتظر شوية وجرّب'),{stop:true});
+                    if(res.status!==200 && res.status!==206){ if(res.status===416){ await dlForget(f.sha); got=0; } throw new Error('GitHub '+res.status); }
+                    if(got && res.status===200){ await dlForget(f.sha); got=0; }   // the whole file came instead of the rest of it
+                    const reader=res.body.getReader();
+                    for(;;){
+                        const {done,value}=await reader.read(); if(done) break;
+                        idle=0; buf.push(value); n+=value.length; onBytes(got+n);
+                        if(n>=DL_PIECE) await flush();
+                    }
+                }catch(e){ err=e; }
+                finally{ clearInterval(dog); document.removeEventListener('visibilitychange', back); }
+                await flush();   // what arrived before the cut is kept too; a full phone storage throws from here
+                if(err && (err.gone || err.stop)) throw err;
+                if(got>=f.size) break;
+                if(got>best){ best=got; fails=0; } else fails++;
+                // the phone was asleep or in another app: that is not a failed try
+                if(document.visibilityState!=='visible'){
+                    fails=0;
+                    await new Promise(r=>{ const see=()=>{ if(document.visibilityState==='visible'){ document.removeEventListener('visibilitychange', see); r(); } }; document.addEventListener('visibilitychange', see); });
+                }
+                if(fails>=MAX_FAILS) throw new Error('الشبكة انقطعت'+(err && err.message ? ' ('+err.message+')' : ''));
+                // no answer to «the rest of the file» while a plain request works: this browser does not let it through, so this file is taken whole
+                noAnswer=!answered && got && !noRange ? noAnswer+1 : 0;
+                if(noAnswer>=2){ try{ await ghFetchMeta(c); noRange=true; }catch(_){} }
+                onBytes(got, true);
+                await new Promise(r=>setTimeout(r, Math.min(1000*(fails+1), 5000)));
+            }
+        }
+        // The whole copy of one commit into the phone's own store, every file checked. The app's data is not touched here.
+        async function dlCopy(c, ui){
+            let cm, tree;
+            for(let i=1;;i++){
+                try{
+                    cm=await ghApi(c,'/commits/main',{cache:'no-store'});
+                    tree=await ghApi(c,'/git/trees/'+cm.commit.tree.sha+'?recursive=1');
+                    break;
+                }catch(e){ if(e.status || i===4) throw e; await new Promise(r=>setTimeout(r,1500*i)); }
+            }
+            const files=new Map(tree.tree.filter(x=>x.type==='blob').map(x=>[x.path,{path:x.path, sha:x.sha, size:x.size}]));
+            const core=files.get(c.path), old=await dlGet('job');
+            if(!core || tree.truncated) throw new Error('ماكو نسخة كاملة على GitHub بهذا الاسم: '+c.path);
+            if(old && old.commit!==cm.sha) ui.changed();
+            await dlKeepOnly(new Set([...files.values()].map(f=>f.sha)));
+            const job={commit:cm.sha, sha:core.sha, got:0, total:[...files.values()].reduce((a,f)=>a+f.size,0)};
+            await dlPut('job', job);
+            let before=0;
+            const kept=n=>dlPut('job', Object.assign({}, job, {got:n})).catch(()=>{});   // only for the «وصل X» line of the next open
+            const bring=async(f, label)=>{
+                const ok='ok:'+f.sha;
+                for(let i=1;;i++){
+                    await dlFetchFile(c, f, (n,cut)=>{ job.got=before+n; ui.progress(job, label, cut); }, n=>kept(before+n));
+                    if(await dlGet(ok)) break;
+                    try{ await dlJson(f); await dlPut(ok, 1); break; }   // opened once here, so a bad file is found before anything is replaced
+                    catch(e){ await dlForget(f.sha); if(i===2) throw e; }
+                }
+                before+=f.size;
+            };
+            await bring(core, 'الطلبيات');
+            const p=await dlJson(core);
+            if(!/^mansoor_backup_v[123]$/.test(p._type) || !p.localStorage) throw new Error('النسخة على GitHub ناقصة أو مو بصيغة معروفة');
+            const list=Array.isArray(p.sheetFiles) ? p.sheetFiles : null;   // null = the old shape: the sheets are inside the core file
+            const sheets=(list||[]).map(s=>({name:s.name, file:files.get(s.path)}));
+            if(sheets.some(s=>!s.file) || new Set(sheets.map(s=>s.name)).size!==sheets.length || (list && p.excelSheetCount!=null && p.excelSheetCount!==sheets.length)) throw new Error('قائمة الشيتات بالنسخة ناقصة');
+            job.total=core.size+sheets.reduce((a,s)=>a+s.file.size,0);
+            for(let i=0;i<sheets.length;i++) await bring(sheets[i].file, `شيت ${i+1}/${sheets.length}`);
+            await dlPut('job', job);
+            return {commit:cm.sha, core, sheets:list ? sheets : null};
+        }
+        // Replaces the phone's data with the finished copy as one step. Any failure or a closed app brings the old data back (stageRollback / syncRecover).
+        async function dlApply(d, say){
+            try{ await syncFlush(); }catch(e){ console.warn('phone replace: flush', e); }
+            let payload=await dlJson(d.core), touched=false;
+            try{
+                _restoring=true;   // no save from here on: what stageKeepOld copies is the last state
+                say('⏳ نحفظ القديمة مؤقتاً...');
+                await stageDrop(); await stageKeepOld();
+                await stagePut('meta','journal',{at:new Date().toISOString(), commit:d.commit});
+                touched=true; say('⏳ نبدّل البيانات...');
+                const r=await applyBackupPayload(payload); payload=null;   // memory: the sheets come next, one at a time
+                if(r.failures.length) throw new Error(r.failures.join('\n'));
+                if(d.sheets){
+                    await excelDbClear();
+                    for(let i=0;i<d.sheets.length;i++){ say(`⏳ نبدّل البيانات... شيت ${i+1}/${d.sheets.length}`); await excelDbPut(d.sheets[i].name, await dlJson(d.sheets[i].file)); }
+                    const have=(await window.__excelStore.listSheets()).sort(), want=d.sheets.map(s=>s.name).sort();
+                    if(JSON.stringify(have)!==JSON.stringify(want)) throw new Error('الشيتات بالجهاز ما تطابق النسخة');
+                    r.sheetsRestored=want.length;
+                }
+                const now=JSON.parse((await ordIdbGet(ORD_KEY))||'[]').length;
+                if(now!==r.ordersRestored) throw new Error(`الطلبيات بالجهاز ${now} والمفروض ${r.ordersRestored} — سكّر تبويبات التطبيق الثانية`);
+                localStorage.setItem(GH_DATA_SHA_KEY, d.core.sha);   // after applyBackupPayload, which clears localStorage
+                dataSrcMark(r, false);
+                await stageClear('meta');   // from here the new copy is the data
+                for(const drop of [dlDrop, stageDrop]) try{ await drop(); }catch(e){ console.warn('phone replace: cleanup', e); }   // the download first: what stays of it would be offered again
+                return r;
+            }catch(e){
+                if(touched){
+                    _restoring=true; say('⏳ نرجّع القديمة...');
+                    try{ await stageRollback(); }
+                    catch(e2){ await syncHalt('❌ التبديل فشل والرجوع للبيانات القديمة ما كمل. من تفتح التطبيق مرة ثانية يكمل الرجوع لحاله.\n', e2); }
+                }else{ try{ await stageDrop(); }catch(_){} }
+                _restoring=false; autoSave();
+                throw e;
+            }
+        }
+        const DL_KEEP='آيفون يوقف التنزيل إذا طلعت من التطبيق أو انقفلت الشاشة. اللي نزل محفوظ، ومن ترجع يكمل.';
+        const dlHide=text=>['dataUpdateBannerClose',text,SYNC_GHOST,()=>document.getElementById('dataUpdateBanner')?.remove()];
+        // The page that was closed a moment ago can still hold the page lock: the tap waits for it (a minute at most) instead of being lost.
+        async function dlGoOn(ev){
+            const b=ev.currentTarget, text=b.textContent; b.disabled=true;
+            for(let i=0;;i++){
+                let busy=false; await syncPageLock(locked=>ghPullRun(locked, true), ()=>{ busy=true; });
+                if(!busy) return;
+                if(i===240){ b.disabled=false; b.textContent=text; alert(SYNC_PAGE_BUSY); return; }
+                b.textContent='⏳ لحظة، نجهّز...';
+                await new Promise(r=>setTimeout(r,250));
+            }
+        }
+        function dlResumeBar(title, sub){
+            syncBar('warn', title, sub, [['dataUpdateBannerBtn','كمّل التنزيل','background:#34C759;color:#06280f;',dlGoOn], dlHide('بعدين')]);
+        }
+        const dlWhere=j=>j && j.got ? `وصل ${dlMB(j.got)} من ${dlMB(j.total)}، وهذا محفوظ.` : '';
+        // resume: «كمّل التنزيل» after a stop; the replacement was already confirmed when the download was started
+        const ghPullRun=async function(locked, resume){
             const c=getCfg();
             if(!c||!c.owner||!c.repo||!c.token){ alert('⚙️ سوِّ الإعداد أولاً — اضغط زر الترس جنب الزر'); openSettings(); return; }
             if(typeof DecompressionStream==='undefined'){ alert('❌ متصفحك ما يدعم فك ضغط gzip (يحتاج iOS 16.4 أو أحدث)'); return; }
-            if(!confirm('⚠️ سيتم استبدال كل البيانات الحالية بآخر نسخة من GitHub — متأكد؟')) return;
+            if(!resume && !confirm('⚠️ سيتم استبدال كل البيانات الحالية بآخر نسخة من GitHub — متأكد؟')) return;
 
             const progWrap=document.getElementById('serverSyncProgressWrap');
             const progBar=document.getElementById('serverSyncProgressBar');
             const progText=document.getElementById('serverSyncProgressText');
-            const setProgress=(pct,label)=>{ progBar.style.width=pct+'%'; progText.textContent=label||(pct+'%'); };
-            let wakeLock=null;
-            try{ if('wakeLock' in navigator) wakeLock=await navigator.wakeLock.request('screen'); }catch(_){}
-
+            const awake=keepAwake(), cover=document.createElement('div'), wasInert=document.body.inert;
+            let job=null, loading=true;
+            const title=t=>{ progText.textContent=t; const b=document.getElementById('dataUpdateBanner'); if(b && b.dataset.dl) b.firstElementChild.firstChild.textContent='⬇️ '+t; };
+            const bar=sub=>{ syncBar('ok', '⬇️ '+(progText.textContent||'...'), sub, [dlHide('إخفاء')]).dataset.dl='1'; };
+            const onView=()=>{ if(loading && document.visibilityState==='visible') bar('رجعت للتطبيق: التنزيل يكمل من مكانه'+(job ? ' ('+dlMB(job.got)+')' : '')+'. آيفون يوقفه وأنت برّه.'); };
+            const ui={
+                progress:(j,label,cut)=>{ job=j; const pct=Math.min(99, Math.round(j.got/j.total*100)); progBar.style.width=pct+'%';
+                    title(`${pct}% (${dlMB(j.got)} من ${dlMB(j.total)}) ${label}${cut ? ' — انقطع، نكمل من نفس المكان...' : ''}`); },
+                changed:()=>bar('البيانات على GitHub تغيّرت من آخر مرة، فننزّل الجديدة. اللي ما تغيّر منها ما ينزل مرة ثانية.')
+            };
             try{
+                const lit=await awake.ask();
                 btn.disabled=true; btn.textContent='⏳ جاري التحديث...';
-                progWrap.classList.remove('hidden');
-                setProgress(0,'جاري التحقق من الملف...');
-
-                let totalSize=0, remoteSha='';
-                try{ const meta=await ghFetchMeta(c); totalSize=meta.size||0; remoteSha=meta.sha||''; }catch(e){ throw e; }
-
-                // شبكات الموبايل (LTE/5G) تنقطع لحظياً بشكل طبيعي. نطلب Range اختيارياً (استئناف من نفس
-                // البايت بدل الصفر) على *نفس endpoint المجرَّب فعلياً* — لو GitHub تجاهل الـRange ورجّع
-                // 200 كامل بدل 206 جزئي، الكود يكتشفها ويرجع تلقائياً لسلوك "من الصفر" المضمون (بلا كسر شي).
-                // صارت دالة (2026-10-02) لأن الملف الأساسي وكل شيت ينسحبون بنفس الطريقة.
-                const MAX_ATTEMPTS=5;
-                const ghDownloadBlob=async (path, totalSize, label)=>{
-                const dlUrl=`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${String(path).split('/').map(encodeURIComponent).join('/')}`;
-                let parts=[], received=0, lastErr=null;
-                for(let attempt=1; attempt<=MAX_ATTEMPTS; attempt++){
-                    try{
-                        const headers={Authorization:`Bearer ${c.token}`,Accept:'application/vnd.github.raw'};
-                        if(received>0) headers['Range']=`bytes=${received}-`;
-                        const res=await fetch(dlUrl,{headers, cache:'no-store'});
-                        if(!res.ok && res.status!==206) throw new Error('فشل التحميل من GitHub ('+res.status+')');
-                        // السيرفر ما دعم الاستئناف (رجع 200 كامل بدل 206 جزئي) — نبدأ تجميع البيانات من جديد
-                        if(received>0 && res.status!==206){ parts=[]; received=0; }
-
-                        const attemptLabel=attempt>1?` (محاولة ${attempt}/${MAX_ATTEMPTS})`:'';
-                        if(res.body&&res.body.getReader){
-                            const reader=res.body.getReader();
-                            while(true){
-                                const {done,value}=await reader.read();
-                                if(done) break;
-                                parts.push(value); received+=value.length;
-                                const pct=totalSize>0?Math.min(99,Math.round(received/totalSize*100)):0;
-                                setProgress(pct, label+(totalSize>0
-                                    ? `${pct}% (${(received/1024/1024).toFixed(1)}MB / ${(totalSize/1024/1024).toFixed(1)}MB)`
-                                    : `${(received/1024/1024).toFixed(1)}MB...`)+attemptLabel);
-                            }
-                        }else{
-                            const b=await res.blob(); parts=[b]; received=b.size;
-                        }
-                        lastErr=null;
-                        break; // نجح — نطلع من حلقة إعادة المحاولة
-                    }catch(e){
-                        lastErr=e;
-                        if(attempt<MAX_ATTEMPTS){
-                            setProgress(totalSize>0?Math.round(received/totalSize*100):0,
-                                `⚠️ انقطع عند ${(received/1024/1024).toFixed(1)}MB — يكمل من نفس النقطة (محاولة ${attempt+1}/${MAX_ATTEMPTS})...`);
-                            await new Promise(r=>setTimeout(r,1500));
-                        }
-                    }
-                }
-                if(lastErr) throw new Error(`فشل التحميل بعد ${MAX_ATTEMPTS} محاولات (توقف عند ${(received/1024/1024).toFixed(1)}MB) — تأكد من قوة الشبكة.\n${lastErr.message}`);
-                return new Blob(parts);
-                };
-                const gunzipJson=async blob=>JSON.parse(await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text());
-
-                let payload=await gunzipJson(await ghDownloadBlob(c.path, totalSize, ''));
-                // صيغة مقسّمة: الشيتات بملفات منفصلة (sheetFiles). صيغة قديمة: excelSheets داخل الملف نفسه — نفس المسار القديم.
-                const sheetFiles=Array.isArray(payload.sheetFiles)?payload.sheetFiles:null;
-                setProgress(100,'جاري حفظ الطلبيات...');
-                const prevMark=localStorage.getItem(GH_DATA_SHA_KEY);
-                const r=await applyBackupPayload(payload);
-                // applyBackupPayload تمسح العلامة؛ بلاها أول فتحة تزرعها بصمت والشريط ما يرجع يعرض التنزيل لو فشل اللي بعد
-                try{ localStorage.setItem(GH_DATA_SHA_KEY, prevMark||'incomplete'); }catch(_){}
-                payload=null;
-                if(r.ordersWriteErr){
-                    // فشل الكتابة نفسها صار يرفض داخل applyBackupPayload؛ هنا بس «انكتبت بس القراءة الراجعة مختلفة» — الحالة مو معروفة
-                    alert('❌ البيانات نزلت بس الطلبيات بالجهاز ما تطابق الملف — حالتها مو مضمونة.\n'+r.ordersWriteErr+'\n\nسكّر تبويبات التطبيق الثانية، وبعد إعادة التحميل نزّل من GitHub مرة ثانية.');
-                    location.reload(); return;
-                }
-                // الطلبيات انحفظت. هسه الشيتات وحدة وحدة — ذروة الذاكرة = أكبر شيت، مو الكل.
-                const sheetsFailed=[];
-                if(sheetFiles){
-                    let ok=0;
-                    try{ await excelDbClear(); }catch(e){ console.warn('restore: excel clear failed',e); }
-                    for(let i=0;i<sheetFiles.length;i++){
-                        const sf=sheetFiles[i];
-                        try{
-                            const aoa=await gunzipJson(await ghDownloadBlob(sf.path, sf.bytes||0, `شيت ${i+1}/${sheetFiles.length}: ${sf.name} — `));
-                            await excelDbPut(sf.name, aoa);
-                            ok++;
-                        }catch(e){ sheetsFailed.push(`${sf.name}: ${e.message||e}`); }
-                    }
-                    r.sheetsRestored=`${ok}/${sheetFiles.length}`;
-                }
-                // تحقق أخير قبل إعادة التحميل: الطلبيات بعدها نفس اللي نزلت؟ (تنزيل الشيتات ياخذ دقايق، وحفظ قديم ممكن يكتب فوقها)
-                let ordersNow=null;
-                try{ ordersNow=JSON.parse((await ordIdbGet(ORD_KEY))||'[]').length; }catch(_){}
-                if(ordersNow!==r.ordersRestored){
-                    alert(`❌ البيانات نزلت بس انكتب فوقها (بالجهاز ${ordersNow} مادة والمفروض ${r.ordersRestored}).\n\nسكّر كل تبويبات التطبيق الثانية وأعد ⬇️.`);
-                    location.reload(); return;
-                }
-                // العلامة بعد applyBackupPayload حصراً (هي تسوي localStorage.clear)، وبس لو كلشي نزل — حتى الشريط يعرضها مرة ثانية لو لا
-                const bad=r.failures||[];
-                if(!sheetsFailed.length && !bad.length) markDataSha(remoteSha);
-                dataSrcMark(r, sheetsFailed.length || bad.length);
-                let msg=(bad.length ? `❌ التحديث من GitHub ناقص — ${bad.length} جزء فشل:\n`+bad.map(f=>'- '+f).join('\n')+'\n\n' : '✅ تم التحديث من GitHub\n')+`• ${r.ordersRestored||r.orders||'?'} مادة\n• ${r.vendorsRestored||r.vendors||'?'} مكتب قبل الفلاتر (انحفظ وتأكدت منه)\n• ${r.auditRestored} صف تدقيق\n• ${r.sheetsRestored} sheet`;
-                if(r.srcDate){ const d=new Date(r.srcDate); if(!isNaN(d)) msg+=`\n• وقت الرفع: ${d.toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`; }
-                if(r.lsFailed&&r.lsFailed.length){
-                    msg+=`\n\n⚠️ ${r.lsFailed.length} مفتاح ما انحفظ:\n`+r.lsFailed.map(f=>`- ${f.key} (${(f.size/1024).toFixed(0)}KB)`).join('\n');
-                }
-                if(sheetsFailed.length) msg+=`\n\n⚠️ ${sheetsFailed.length} شيت ما نزل (الطلبيات سليمة):\n`+sheetsFailed.map(s=>'- '+s).join('\n');
-                msg+='\n\nسيتم إعادة تحميل الصفحة';
-                alert(msg);
+                progWrap.classList.remove('hidden'); progBar.style.width='0%'; title('نفحص النسخة على GitHub...');
+                bar((lit ? 'الشاشة ما تنطفي وحدها لحد ما يخلص. ' : 'هذا الجهاز ما يسمح نخلي الشاشة مفتوحة، فلا تخليها تنقفل. ')+DL_KEEP);
+                document.addEventListener('visibilitychange', onView);
+                let d;
+                try{ d=await dlCopy(c, ui); }
+                catch(e){ if(!e.gone) throw e; d=await dlCopy(c, ui); }   // replaced on GitHub just now: once more, from the newest
+                loading=false;
+                document.getElementById('dataUpdateBanner')?.remove();
+                cover.id='syncCover'; cover.dir='rtl';
+                cover.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.82);z-index:100000;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font-size:18px;font-weight:800;padding:20px;white-space:pre-line';
+                document.documentElement.appendChild(cover); document.body.inert=true;
+                const r=await dlApply(d, t=>{ cover.textContent=t+'\n\nالتنزيل كمل. خلي التطبيق مفتوح لحظات.'; });
+                let msg=`✅ تم التحديث من GitHub\n• ${r.ordersRestored} مادة\n• ${r.vendorsRestored||r.vendors||'?'} مكتب قبل الفلاتر (انحفظ وتأكدت منه)\n• ${r.auditRestored} صف تدقيق\n• ${r.sheetsRestored} sheet`;
+                if(r.srcDate){ const t=new Date(r.srcDate); if(!isNaN(t)) msg+=`\n• وقت الرفع: ${t.toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`; }
+                alert(msg+'\n\nسيتم إعادة تحميل الصفحة');
                 location.reload();
             }catch(err){
-                alert('❌ فشل التحديث من GitHub:\n'+err.message);
+                cover.remove(); document.body.inert=wasInert;
                 btn.disabled=false; btn.innerHTML='<i class="fab fa-github ml-1"></i> تحديث من GitHub';
                 progWrap.classList.add('hidden');
+                const why=err && err.message || String(err);
+                dlResumeBar(loading ? 'التنزيل توقف وما كمل' : 'التنزيل كمل، بس التبديل ما صار', [dlWhere(job), 'بيانات الموبايل القديمة بقت مثل ما هي.'].filter(Boolean).join(' '));
+                alert((loading ? '❌ التنزيل من GitHub توقف:\n' : '❌ ما تبدّلت البيانات:\n')+why+'\n\nبيانات الموبايل القديمة بقت مثل ما هي.'+(job && job.got ? '\nاضغط «كمّل التنزيل» ويكمل من مكانه.' : ''));
             }finally{
-                try{ if(wakeLock) await wakeLock.release(); }catch(_){}
+                loading=false; document.removeEventListener('visibilitychange', onView);
+                await awake.stop();
             }
         };
 
@@ -14347,7 +14469,7 @@ window.onload=async()=>{
         // يقارن sha الملف الأساسي على GitHub بعلامة هذا الجهاز. ما ينزّل شي وحده: الزر ينادي ⬇️ نفسه بتأكيده.
         // بلا علامة (أول فتحة بعد هالتحديث): تنزرع بصمت — حتى ما ينگال للسرفس «نزّل» وهو المصدر وبيه شغل ما مرفوع.
         // ✕ يخفيه لهالفتحة بس (العلامة ما تتغير) — عكس بانر الكود القديم اللي كان يسجّل «شفته» بكل فتح.
-        (function checkNewerData(){
+        const checkNewerData=()=>{
             const c=getCfg();
             if(!c||!c.owner||!c.repo||!c.token) return;
             ghFetchMeta(c).then(async meta=>{
@@ -14361,6 +14483,7 @@ window.onload=async()=>{
                     const d=new Date((await ghApi(c,'/commits/main')).commit.committer.date);
                     if(!isNaN(d)) when=' — انرفعت '+d.toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
                 }catch(_){}
+                if(btn.disabled || document.getElementById('dataUpdateBanner')) return;   // a download was started while this was asking
                 const b=document.createElement('div');
                 b.id='dataUpdateBanner';
                 b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99999;background:#0f172a;color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:13px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.3);flex-wrap:wrap;text-align:center';
@@ -14371,6 +14494,14 @@ window.onload=async()=>{
                 document.getElementById('dataUpdateBannerBtn').onclick=()=>{ b.remove(); btn.click(); };
                 document.getElementById('dataUpdateBannerClose').onclick=()=>b.remove();
             }).catch(()=>{});
+        };
+        // A download that did not finish last time (iPhone closed the page, or a replacement was cut): say so first. It goes on with one tap.
+        (async()=>{
+            const back=(syncReadOwn(SYNC_DONE_KEY)||{}).back; if(back) syncWriteOwn(SYNC_DONE_KEY, null);
+            const j=await dlGet('job').catch(()=>null);   // also when it is the copy the phone already has: it was being downloaded again
+            if(back) dlResumeBar('التبديل انقطع بالنص، فرجّعنا بياناتك القديمة كاملة', 'ما ضاع شي. '+dlWhere(j));
+            else if(j) dlResumeBar('أكو تنزيل من GitHub ما كمل', [dlWhere(j), 'بيانات الموبايل القديمة بقت مثل ما هي.'].filter(Boolean).join(' '));
+            else checkNewerData();
         })();
     })();
 
@@ -24907,6 +25038,8 @@ function scGapHtml(g){
         }
         function isFormula(p){ return ingredients(p.sci).length>=3 || (ingredients(p.sci).length===2 && !!(p.man && p.man.combo)); }
         function formulaLabel(p){ return isFormula(p) ? 'Mixture · '+ingredients(p.sci).length : ''; }
+        // A group of mixtures only: its strength is not expected to be written, so «no name has a strength» is not a warning there.
+        function groupFormula(g){ const a=(g.cos||[]).flatMap(c=>c.items).concat(g.dead||[]); return a.length && a.every(isFormula) ? formulaLabel(a[0]) : ''; }
         function compoundRecord(p,parts,basis){
             const names=ingredients(p.sci); if(names.length<2 || !Array.isArray(parts) || names.length!==parts.length) return null;
             if(!basis || !['tablet','volume'].includes(basis.kind)) return null;
@@ -25642,7 +25775,7 @@ function scGapHtml(g){
             (R.left||[]).forEach(p=>{ if(hit(a,(p.name+' '+p.co).toLowerCase())) add(p.name, p.why); });
             return [...out.values()];
         }
-        return {gap, ingredients, isFormula, formulaLabel, compoundRecord, compoundText, displayKey, displayValid, displayClash, displayStrengthForItem, annual, annualRate, shortList, shortText, shortGone, shortPart, SHORT_DAYS, SHORT_RED, SHORT_MIN, vocab, alts, hit, found, shows, named, why, fill, others, ownCo, RULE, MIN_DAYS, TREND_DAYS, ALERT_MAX, strength, manual, manText, ordKey, applyMan, doubts, suggest, place, split, pickKey, itemHit, chkOf, chkClash, cut, CUT_RED, CUT_DAYS, cand, CAND_DAYS, buys, bought, rep, lastBuys, lastBuy, gone, goneList, strayOf, zero, ZERO_MAX, repOrd, REP_DAYS, bare, fmt, infoMap, build, general, allocMap, findId, snapPlan, trend, mergeList, mergeClash, memKey, combine, snapGroups};
+        return {gap, ingredients, isFormula, formulaLabel, groupFormula, compoundRecord, compoundText, displayKey, displayValid, displayClash, displayStrengthForItem, annual, annualRate, shortList, shortText, shortGone, shortPart, SHORT_DAYS, SHORT_RED, SHORT_MIN, vocab, alts, hit, found, shows, named, why, fill, others, ownCo, RULE, MIN_DAYS, TREND_DAYS, ALERT_MAX, strength, manual, manText, ordKey, applyMan, doubts, suggest, place, split, pickKey, itemHit, chkOf, chkClash, cut, CUT_RED, CUT_DAYS, cand, CAND_DAYS, buys, bought, rep, lastBuys, lastBuy, gone, goneList, strayOf, zero, ZERO_MAX, repOrd, REP_DAYS, bare, fmt, infoMap, build, general, allocMap, findId, snapPlan, trend, mergeList, mergeClash, memKey, combine, snapGroups};
     }
     const E=scEngine();
     const SC_KEY='pi_ProductInfo', PAGE=150, SNAP_DAYS=60;
@@ -26079,7 +26212,7 @@ function scGapHtml(g){
     const vis=i=>!st.hideNoVen || !!(i.ven && i.ven.length), visCos=g=>g.cos.filter(c=>c.items.some(vis));
     const badge=g=>`<span style="background:${LVC[g.level]};color:#fff;border-radius:8px;padding:2px 9px;font-weight:800;white-space:nowrap">متوفرة ${g.ok}</span>`+(s=>[[s.low,'low','قليلة'],[s.out,'out','خلصانة'],[s.dead,'dead','بلا صرف']].filter(x=>x[0]).map(x=>` <span class="sc-c" style="color:${ST[x[1]][1]}" title="${x[1]==='low' ? 'عدها رصيد بس يكفي أقل من '+E.MIN_DAYS+' يوم' : x[1]==='out' ? 'ماكو رصيد وعليها صرف' : 'عدها رصيد بلا صرف — ما تنحسب ويه المتوفرة'}">${x[2]} ${x[0]}</span>`).join(''))(E.split(g));
     const lock=(id,qty)=>{ const a=st.data && st.data.alloc && st.data.alloc.get(id); return a ? ` <span class="sc-k">🔒${qty && a.share!=null ? ' الحصة '+fN(a.share) : ''}</span>` : ''; };
-    const strNote=g=>g.unk ? '<span style="color:#6b7280">تركيز ما مكتوب</span>' : g.none ? '<b style="color:#a16207">⚠️ ولا اسم بيه تركيز — تأكد</b>' : '';
+    const strNote=g=>g.unk ? '<span style="color:#6b7280">تركيز ما مكتوب</span>' : g.none ? (t=>t ? '<span style="color:#6b7280">'+esc(t)+'</span>' : '<b style="color:#a16207">⚠️ ولا اسم بيه تركيز — تأكد</b>')(E.groupFormula(g)) : '';
     function change(g){
         const p=st.data.prev; if(!p) return '<span class="text-gray-400">—</span>';
         const was=p.m[g.key];
@@ -26776,7 +26909,7 @@ function swEngine(){
             }).filter(Boolean);
             if(!cos.some(c=>c.ven.length)) return;
             const on=has.filter(Boolean).length, sum=top=>sale.reduce((s,v)=>s+Math.min(top,Math.max(0,v)),0)/Math.max(1,on), q=stock+apple;
-            // the quantity is shown only when the history covers the name: 90 days with stock and 95% of its sale. Otherwise the sale is an estimate («~»):
+            // need = the history covers the name: 90 days with stock and 95% of its sale. Otherwise need stays empty and est is an estimate for the eye only («~»):
             // one day's sale is cut at three usual weeks, and an item without history counts by its year too
             const ok=on>=90 && all>0 && known/all>=.95, weeks=[]; for(let i=2;i+7<=DAYS;i+=7){ const w=sale.slice(i,i+7).reduce((s,v)=>s+Math.max(0,v),0); if(w>0) weeks.push(w); }
             weeks.sort((a,b)=>a-b); const mid=weeks.length>>1, usual=weeks.length ? (weeks.length%2 ? weeks[mid] : (weeks[mid-1]+weeks[mid])/2) : Infinity;
@@ -26785,7 +26918,7 @@ function swEngine(){
             const lowShare=cos.reduce((s,c)=>s+(c.low ? c.share : 0),0), alive=cos.filter(c=>c.m>0 || c.y/12>=5).length;
             if(alive<2 || rate*30<100 || lowShare<.7-1e-9 || q/rate>45) return;
             cos.sort((a,b)=>Math.max(b.m,b.y/12)-Math.max(a.m,a.y/12));
-            out.push({key:g.key, name:(g.name||g.sci)+' '+String(g.form||'').toLowerCase()+' '+(g.str||''), rate, q, apple, days:q/rate, ok, gross:rate*REST_DAYS, need:ok ? Math.round(rate*REST_DAYS-q) : null, cos,
+            out.push({key:g.key, name:(g.name||g.sci)+' '+String(g.form||'').toLowerCase()+' '+(g.str||''), rate, q, apple, days:q/rate, ok, gross:rate*REST_DAYS, need:ok ? Math.round(rate*REST_DAYS-q) : null, est:ok ? null : Math.round(rate*REST_DAYS-q), cos,
                 up:cos.filter(c=>c.kind==='up').sort((a,b)=>b.q-a.q), upLow:cos.filter(c=>c.kind==='upLow'), stock:cos.filter(c=>c.kind==='stock')});
         });
         return {at:String(at).slice(0,10), past, list:out.sort((a,b)=>a.days-b.days || b.rate-a.rate)};
@@ -26839,7 +26972,7 @@ function swEngine(){
         const box=(good,t)=>`<div style="margin-top:10px;padding:10px 12px;border-radius:8px;line-height:1.8;background:${good ? '#f0fdf4' : '#fef2f2'};border:1px solid ${good ? '#86efac' : '#fca5a5'}">${t}</div>`;
         return `<div style="text-align:right;background:#fff;border-right:6px solid #0f766e;border-radius:10px;padding:12px 14px"><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">`
             +tile('الصرف بالشهر',(x.ok ? '' : '~')+n0(x.rate*30))+tile('الرصيد كله',n0(x.q),x.apple ? `منها ${n0(x.apple)} بالتفاح` : '')+tile('يكفي',col(R,n0(x.days)+' يوم'))
-            +tile(`حاجة الاسم لـ${S.REST_DAYS} يوم (اقتراح)`,x.ok ? n0(x.need) : col(O,'ما تنعرض'),x.ok ? ltr(`${n0(x.gross)} − ${n0(x.q)}`) : 'التاريخ ناقص',true)+'</div>'
+            +tile(`حاجة الاسم لـ${S.REST_DAYS} يوم (اقتراح)`,x.ok ? n0(x.need) : col(O,'~'+n0(x.est)),x.ok ? ltr(`${n0(x.gross)} − ${n0(x.q)}`) : 'تقديري: التاريخ ناقص',true)+'</div>'
             +`<table class="sc-tbl"><thead><tr>${['الشركة','حصتها','رصيدها','يكفيها','ليش','المكتب'].map(t=>`<th>${t}</th>`).join('')}</tr></thead><tbody>${show.map(c=>`<tr><td>${item(c.id,clean(c.name))}</td><td>${n0(c.share*100)}%</td><td>${n0(c.q)}</td><td>${c.days==null ? '—' : n0(c.days)+' يوم'}</td><td>${why(c)}</td><td>${office(c)}</td></tr>`).join('')}</tbody></table>`
             +(left>0 ? `<div class="text-xs text-gray-500 mt-1">و${left} شركات ثانية رصيدها وصرفها قليل</div>` : '')
             +(u ? box(true,`✅ شركة رصيدها زاد قريب: <b>${ltr(clean(u.name))}</b> — المكتب: ${office(u)}<br>زاد رصيدها قبل ${u.rose} يوم، عدها ${n0(u.q)}، وصرفها الحالي ${n0(u.m)} بالشهر. <b>اسأل المكتب يگدر يوفر الكمية لو لا.</b> الصلاحية ما تنعرف.`+(x.up.length>1 ? '<br>وهم زاد رصيدها: '+x.up.slice(1).map(c=>`${brief(c)} — ${office(c)}`).join('، ') : ''))
@@ -26848,7 +26981,7 @@ function swEngine(){
     function scarceTable(list){
         const alt=x=>{ const u=x.up[0]; if(u) return `${col(G,ltr(clean(u.name)))}<br>زاد قبل ${u.rose} يوم، عدها ${n0(u.q)}، صرفها ${n0(u.m)}/شهر — ${office(u)}`;
             return col(R,'ماكو شركة توصل وتكفي')+(x.upLow.length ? '<br>زاد رصيدها بس ما يكفي: '+x.upLow.slice(0,2).map(brief).join('، ') : '')+(x.stock.length ? '<br>عدها رصيد وما زاد قريب: '+x.stock.slice(0,2).map(brief).join('، ') : ''); };
-        return table(['الاسم والتركيز','الصرف بالشهر','الرصيد','يكفي','حاجة 200 يوم','الشركة البديلة'], list.map(x=>[`<button type="button" class="sc-it" data-sw-n="${esc(x.key)}" aria-expanded="${open.has(x.key)}">${open.has(x.key) ? '▾' : '◂'} ${ltr(x.name)}</button>`,(x.ok ? '' : '~')+n0(x.rate*30),n0(x.q),col(R,n0(x.days)+' يوم'),x.ok ? `<b>${n0(x.need)}</b>` : `<span style="color:${O}">ما تنعرض: التاريخ ناقص</span>`,alt(x)]),
+        return table(['الاسم والتركيز','الصرف بالشهر','الرصيد','يكفي','حاجة 200 يوم','الشركة البديلة'], list.map(x=>[`<button type="button" class="sc-it" data-sw-n="${esc(x.key)}" aria-expanded="${open.has(x.key)}">${open.has(x.key) ? '▾' : '◂'} ${ltr(x.name)}</button>`,(x.ok ? '' : '~')+n0(x.rate*30),n0(x.q),col(R,n0(x.days)+' يوم'),x.ok ? `<b>${n0(x.need)}</b>` : `<span style="color:${O}"><b>~${n0(x.est)}</b> تقديري: التاريخ ناقص</span>`,alt(x)]),
             i=>open.has(list[i].key) ? scarceCard(list[i]) : '');
     }
     function draw(){
